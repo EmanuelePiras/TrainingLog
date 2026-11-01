@@ -49,9 +49,10 @@ Non inserire mai nei file, nei commit o nei messaggi: chiavi API, token, passwor
 
 ## Controlli prima di ogni commit
 1. Per ogni file modificato, estrai il contenuto del tag script in un file temporaneo e verificalo con node --check.
-2. Esegui i test logici sulle regole toccate: rotazione, fasi, pendolo, calcolo del peso proposto (serie 1, cambio fase, post-deload, tecnica), passi di carico, timer di recupero (serie alternate, superset, ultima serie), conferme. Usa script con stub di DOM e localStorage. Se la cartella tests/ non esiste, segnalalo a Emanuele e proponi di crearla prima della prima modifica al codice.
+2. Esegui "node tests/run.js" dalla radice del repository. Commit e push solo se tutti i test passano.
 3. Se node non è installato, avvisa Emanuele prima di procedere.
 4. Se un controllo fallisce: nessun commit e nessun push, riferisci l'errore.
+5. Se un test fallisce, non modificarlo senza l'ok di Emanuele. Quando cambia una regola di programma, aggiorna nello stesso commit CLAUDE.md e i test.
 
 ## Commit e pubblicazione
 - Un commit per modifica logica, con due opzioni -m: messaggio sintetico (una riga, imperativo, in italiano) e descrizione estesa con elenco Aggiunto, Modificato, Corretto, Rimosso. Se cambiano entrambe le app, un solo messaggio sintetico e la distinzione tra le app nella descrizione estesa (per esempio "Modificato (training_mobile): ...").
