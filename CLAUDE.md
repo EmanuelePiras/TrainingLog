@@ -4,7 +4,7 @@ Repository pubblico con due app web per registrare gli allenamenti. Ogni app è 
 
 ## File
 - training_mobile.html: app principale a quattro schede (Lower A, Upper A, Lower B, Upper B).
-- training_mobile_s.html: app compagna a due schede (Upper, Lower), pensata per principianti con allenamento a casa.
+- training_mobile_s.html: app compagna a due schede (Upper, Lower), pensata per principianti, con allenamento in palestra con macchine e manubri.
 - I due file hanno codice in gran parte simile ma indipendente. Una modifica valida per entrambe va applicata in entrambi i file, adattandola alle differenze.
 
 ## Dati e archiviazione
@@ -26,11 +26,17 @@ Non inserire mai nei file, nei commit o nei messaggi: chiavi API, token, passwor
 - Schema di riscaldamento sulle alzate principali, solo visuale e non registrato.
 
 ## Regole del programma: training_mobile_s.html
-- Rotazione a sedute di due schede: Upper, Lower. Nessuna fase, blocco, deload o RIR numerico. Indicazione di intensità: fermarsi 1-2 ripetizioni prima del cedimento.
-- Doppia progressione con la stessa regola dell'altra app (serie 1 al top del range, le altre dentro il range). Incrementi: EZ-bar 1 kg, manubri 2 kg (il manubrio successivo).
-- Esercizi a corpo libero: si progredisce a ripetizioni e poi di variante (per esempio push-up: ginocchia, standard, piedi rialzati). L'app non deve mai suggerire un aumento di kg.
-- Tetto di 12 ripetizioni; push-up 8-12.
-- Superset reverse fly + alzate laterali, con recupero dopo la coppia.
+- Allenamento in palestra con macchine e manubri. Nessun esercizio con bilanciere.
+- Rotazione a sedute di due schede: Upper, Lower (4 sedute a settimana, riposo libero). Nessuna fase, blocco, deload o RIR numerico. Indicazione di intensità: fermarsi 1-2 ripetizioni prima del cedimento. Settimana leggera facoltativa ogni 8-10 settimane, solo come indicazione testuale.
+- Upper, in ordine: Chest press (3x8-12, 90 s), Lat machine alla barra (3x8-12, 90 s), Shoulder press (3x8-12, 90 s), Rematore a un braccio con manubrio (3x8-12 per lato, 90 s dopo i due lati), Reverse fly su panca inclinata + Alzate laterali con manubri (superset, 3x8-12, 60 s dopo la coppia), Curl con manubri + Estensione tricipiti con manubrio sopra la testa (superset, 3x8-12, 60 s dopo la coppia).
+- Lower, in ordine: Leg press (3x8-12, 120 s), Stacco rumeno con manubri (3x8-12, 120 s), Bulgarian split squat con manubri (3x8-12 per lato, 90 s dopo i due lati), Hip thrust con manubrio (3x8-12, 90 s), Calf raise in piedi con manubri (3x8-12, 60 s), Crunch su fit ball (2x10-12, 60 s).
+- Range 8-12 per tutti gli esercizi, crunch 10-12. Tetto di 12 ripetizioni.
+- Passo di carico per singolo esercizio (campo step), non per tipo di attrezzo: leg press 10 kg (min 10, max 200); chest press e lat machine 5 kg (min 5, max 90); shoulder press 5 kg (min 5, max 80); esercizi con manubri 2,5 kg.
+- Doppia progressione: il riferimento è il peso della serie 1 dell'ultima seduta. Si sale quando la serie 1 raggiunge il top del range e tutte le altre serie restano almeno al minimo; altrimenti stesso peso. Alla prima esecuzione nessun peso proposto.
+- Peso successivo: il primo multiplo del passo dell'esercizio superiore al peso attuale (alzate laterali 6 -> 7,5 -> 10; leg press 60 -> 70). Sulle macchine il peso proposto resta tra minimo e massimo: con il top chiuso al massimo il peso resta al massimo, con motivazione esplicita.
+- Corpo libero (crunch): si progredisce a ripetizioni e poi di variante. L'app non deve mai suggerire un aumento di kg.
+- Due coppie in superset (reverse fly + alzate laterali, curl + estensione tricipiti), adiacenti e con sup diverso, recupero solo dopo il secondo esercizio della coppia.
+- Negli esercizi con manubri la nota tecnica chiede di usare sempre lo stesso tipo di manubrio, fisso o componibile, per quell'esercizio.
 - Il core è "Crunch su fit ball" (non il plank, che è a tempo e non registrabile a ripetizioni).
 
 ## Comportamento dell'interfaccia (entrambe le app)

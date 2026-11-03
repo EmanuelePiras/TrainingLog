@@ -219,7 +219,7 @@ button{cursor:pointer;background:none;border:none}
   <div class="setup-inner">
     <div class="setup-tag">// training.log · massa &amp; forma</div>
     <h1 class="iz-dsp">Massa<br>&amp; forma</h1>
-    <p>Programma a sedute, non a calendario: 2 schede che ruotano (Upper · Lower). Doppia progressione semplice, allenamenti a casa. Salti quando vuoi, riprendi da dove eri.</p>
+    <p>Allenamento in palestra con macchine e manubri, a sedute e non a calendario: 2 schede che ruotano (Upper · Lower), 4 sedute a settimana con riposo libero. Doppia progressione semplice, con passi di carico per esercizio. Salti quando vuoi, riprendi da dove eri.</p>
     <div class="field">
       <label>Data di inizio</label>
       <input type="date" id="setupDate">
@@ -316,31 +316,33 @@ button{cursor:pointer;background:none;border:none}
 
 <script>
 const ROT=['upper','lower'];
-const STEP={barbell:1,dumbbell:2,machine:2,bodyweight:1};
+const STEP={dumbbell:2.5,machine:5,bodyweight:1};
 const MI=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
 const DI=['dom','lun','mar','mer','gio','ven','sab'];
 const YT_SVG='<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="2" y="5" width="20" height="14" rx="4" fill="#ff0033"/><path d="M10 8.5l5.5 3.5L10 15.5v-7z" fill="#fff"/></svg>';
 const SYNC_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 18a4 4 0 0 1-.5-7.97A5 5 0 0 1 16 9.5a3.5 3.5 0 0 1 .5 6.97"/><path d="M12 19v-7M9.5 14l2.5-2.5L14.5 14"/></svg>';
 
+const SAME_DB='Usa sempre lo stesso tipo di manubrio, fisso o componibile, per questo esercizio.';
 const TEMPLATES={
   upper:{name:'Upper',focus:'massa · parte alta',
     ex:b=>[
-      {id:'pushup',yt:'push up',name:'Push-up su maniglie',sets:3,lo:8,hi:12,rest:90,equip:'bodyweight',note:'Spinta orizzontale. Corpo in linea, scapole che scorrono, scendi col petto tra le maniglie. Progressione a varianti: ginocchia \u2192 standard \u2192 piedi rialzati. Chiuso 3\u00d712, passa alla variante successiva.'},
-      {id:'rowdb',yt:'one arm dumbbell row',name:'Rematore manubrio (appoggio divano)',sets:3,lo:8,hi:10,rest:90,equip:'dumbbell',note:'Una mano e un ginocchio sul bracciolo del divano, schiena piatta. Tira di gomito verso l\u2019anca, una serie per lato. Il recupero parte dopo aver fatto entrambi i lati.'},
-      {id:'ohp',yt:'dumbbell shoulder press',name:'Overhead press manubri',sets:3,lo:8,hi:10,rest:120,equip:'dumbbell',note:'Spinta sopra la testa, in piedi o seduta sulla fit ball. Core stretto, niente inarcamento lombare, manubri che salgono in linea.'},
-      {id:'reverfly',yt:'dumbbell reverse fly',name:'Reverse fly / rematore alto su fit ball',sets:3,lo:10,hi:12,rest:75,equip:'dumbbell',sup:'B1',suptype:'superset',note:'Petto appoggiato sulla fit ball, apri le braccia ai lati portando le scapole verso il centro. Manubri leggeri, movimento controllato. Posteriori e dorsali alti.'},
-      {id:'lateral',yt:'lateral raise',name:'Alzate laterali manubri',sets:3,lo:10,hi:12,rest:60,equip:'dumbbell',sup:'B1',suptype:'superset',note:'Superset con reverse fly. Manubri leggeri, salita fino all\u2019altezza delle spalle, niente slancio. La tecnica conta pi\u00f9 del carico.'},
-      {id:'curl',yt:'ez bar curl',name:'Curl con EZ-bar',sets:3,lo:8,hi:10,rest:90,equip:'barbell',note:'Gomiti fermi ai fianchi, salita controllata senza slancio del busto. La presa EZ \u00e8 pi\u00f9 gentile sui polsi.'},
-      {id:'triext',yt:'overhead tricep extension',name:'Estensione tricipiti EZ (overhead)',sets:3,lo:10,hi:12,rest:75,equip:'barbell',note:'EZ-bar sopra la testa, gomiti stretti e fermi, scendi dietro la nuca e stendi. Lavora il capo lungo del tricipite in allungamento.'}
+      {id:'chestpress',yt:'chest press machine',name:'Chest press',sets:3,lo:8,hi:12,rest:90,equip:'machine',step:5,min:5,max:90,note:'Regola il sedile in modo che le maniglie siano all’altezza del petto. Scapole addotte e appoggiate allo schienale, spingi senza bloccare i gomiti e torna lentamente.'},
+      {id:'latpulldown',yt:'lat pulldown',name:'Lat machine alla barra',sets:3,lo:8,hi:12,rest:90,equip:'machine',step:5,min:5,max:90,note:'Presa poco più larga delle spalle, cosce bloccate sotto i cuscinetti. Tira la barra verso la parte alta del petto portando i gomiti verso i fianchi, senza dondolare il busto.'},
+      {id:'shoulderpress',yt:'machine shoulder press',name:'Shoulder press',sets:3,lo:8,hi:12,rest:90,equip:'machine',step:5,min:5,max:80,note:'Schiena ben appoggiata, maniglie all’altezza delle spalle. Spingi verso l’alto senza inarcare la zona lombare e scendi controllato.'},
+      {id:'rowdb',yt:'one arm dumbbell row',name:'Rematore a un braccio con manubrio',sets:3,lo:8,hi:12,rest:90,equip:'dumbbell',step:2.5,perSide:true,note:'Una mano e un ginocchio sulla panca, schiena piatta. Tira di gomito verso l’anca e scendi in allungamento. Una serie per lato: il recupero parte dopo aver completato i due lati. '+SAME_DB},
+      {id:'reverfly',yt:'chest supported reverse fly',name:'Reverse fly su panca inclinata',sets:3,lo:8,hi:12,rest:60,equip:'dumbbell',step:2.5,sup:'B1',suptype:'superset',note:'Petto appoggiato sulla panca inclinata, braccia quasi tese. Apri ai lati portando le scapole verso il centro, senza slancio. Superset con le alzate laterali. '+SAME_DB},
+      {id:'lateral',yt:'lateral raise',name:'Alzate laterali con manubri',sets:3,lo:8,hi:12,rest:60,equip:'dumbbell',step:2.5,sup:'B1',suptype:'superset',note:'Superset con il reverse fly: recupero dopo la coppia. Sali fino all’altezza delle spalle, gomiti leggermente piegati, niente slancio. '+SAME_DB},
+      {id:'curldb',yt:'dumbbell curl',name:'Curl con manubri',sets:3,lo:8,hi:12,rest:60,equip:'dumbbell',step:2.5,sup:'B2',suptype:'superset',note:'Gomiti fermi ai fianchi, salita controllata senza slancio del busto, discesa lenta. Superset con l’estensione tricipiti. '+SAME_DB},
+      {id:'triextdb',yt:'overhead dumbbell tricep extension',name:'Estensione tricipiti con manubrio sopra la testa',sets:3,lo:8,hi:12,rest:60,equip:'dumbbell',step:2.5,sup:'B2',suptype:'superset',note:'Superset con il curl: recupero dopo la coppia. Manubrio a due mani sopra la testa, gomiti stretti e fermi, scendi dietro la nuca e stendi. '+SAME_DB}
     ]},
   lower:{name:'Lower',focus:'massa · gambe & glutei',
     ex:b=>[
-      {id:'deadlift',yt:'deadlift',name:'Stacco da terra con EZ-bar',sets:3,lo:8,hi:10,rest:150,equip:'barbell',note:'Catena posteriore. Schiena neutra, spinta di gambe, EZ-bar vicina al corpo. Il miglior stimolo posteriore che hai a casa.'},
-      {id:'goblet',yt:'goblet squat',name:'Goblet squat manubrio',sets:3,lo:8,hi:10,rest:120,equip:'dumbbell',note:'Manubrio tenuto al petto, scendi tra le anche con busto eretto, talloni a terra. Ottimo per tecnica e gambe.'},
-      {id:'lunge',yt:'dumbbell lunge',name:'Affondi / Bulgarian split squat manubri',sets:3,lo:8,hi:10,rest:120,equip:'dumbbell',note:'Manubri ai lati, una gamba per volta, ginocchio in traccia. Una serie = entrambe le gambe; il recupero parte dopo aver completato i due lati.'},
-      {id:'hipthrust',yt:'hip thrust',name:'Hip thrust EZ-bar',sets:3,lo:10,hi:12,rest:90,equip:'barbell',note:'Schiena appoggiata al divano o alla fit ball, EZ-bar sull\u2019anca (usa un cuscino). Spingi coi glutei, pausa 1s in alto, niente iperestensione lombare.'},
-      {id:'calf',yt:'standing calf raise',name:'Calf raise in piedi manubri',sets:3,lo:10,hi:12,rest:60,equip:'dumbbell',note:'Manubri ai lati, sali sulle punte con ROM completo, pausa 1s in basso. Puoi usare un rialzo sotto gli avampiedi.'},
-      {id:'core',yt:'stability ball crunch',name:'Crunch su fit ball',sets:2,lo:10,hi:12,rest:60,equip:'bodyweight',abs:true,note:'Schiena appoggiata sulla fit ball, ROM ampio: scendi in allungamento e sali arrotondando la colonna. Espira in contrazione, niente strappi al collo.'}
+      {id:'legpress',yt:'leg press',name:'Leg press',sets:3,lo:8,hi:12,rest:120,equip:'machine',step:10,min:10,max:200,note:'Piedi a larghezza spalle al centro della pedana, zona lombare sempre appoggiata. Scendi finché il bacino resta fermo e spingi senza bloccare le ginocchia.'},
+      {id:'rdldb',yt:'dumbbell romanian deadlift',name:'Stacco rumeno con manubri',sets:3,lo:8,hi:12,rest:120,equip:'dumbbell',step:2.5,note:'Ginocchia appena piegate, porta le anche indietro con la schiena neutra e i manubri vicini alle gambe. Scendi fino a sentire l’allungamento dei femorali e risali spingendo con i glutei. '+SAME_DB},
+      {id:'lunge',yt:'bulgarian split squat',name:'Bulgarian split squat con manubri',sets:3,lo:8,hi:12,rest:90,equip:'dumbbell',step:2.5,perSide:true,note:'Piede posteriore sulla panca, manubri ai lati, ginocchio anteriore in linea con il piede. Una serie per lato: il recupero parte dopo aver completato i due lati. '+SAME_DB},
+      {id:'hipthrustdb',yt:'dumbbell hip thrust',name:'Hip thrust con manubrio',sets:3,lo:8,hi:12,rest:90,equip:'dumbbell',step:2.5,note:'Schiena appoggiata alla panca, manubrio sui fianchi tenuto con le mani. Spingi con i glutei fino ad allineare busto e cosce, pausa di 1s in alto, niente iperestensione lombare. '+SAME_DB},
+      {id:'calf',yt:'standing calf raise dumbbell',name:'Calf raise in piedi con manubri',sets:3,lo:8,hi:12,rest:60,equip:'dumbbell',step:2.5,note:'Manubri ai lati, avampiedi su un rialzo. Sali sulle punte con movimento completo e pausa di 1s in basso. '+SAME_DB},
+      {id:'core',yt:'stability ball crunch',name:'Crunch su fit ball',sets:2,lo:10,hi:12,rest:60,equip:'bodyweight',abs:true,note:'Schiena appoggiata sulla fit ball, movimento ampio: scendi in allungamento e sali arrotondando la colonna. Espira in contrazione, niente strappi al collo. Chiuso il top, passa a una variante più difficile (braccia tese sopra la testa, pausa in alto).'}
     ]}
 };
 
@@ -382,8 +384,14 @@ function entries(id){const out=[];SESS().forEach(s=>(s.entries||[]).forEach(e=>{
 function lastOf(id){const a=entries(id);return a.length?a[a.length-1]:null;}
 function maxOf(id){let m=0,md=null;entries(id).forEach(e=>e.sets.forEach(s=>{if(s.w>m){m=s.w;md=e.date;}}));return m?{w:m,date:md}:null;}
 function topW(sets){return sets.reduce((m,s)=>Math.max(m,s.w||0),0);}
-function roundLoad(w,equip){const st=STEP[equip]||1;return Math.round(w/st)*st;}
-function incFor(w,equip){const st=STEP[equip]||1;let inc=Math.round((w*0.025)/st)*st;if(inc<st)inc=st;return inc;}
+// Passo di carico dell'esercizio (campo step); STEP per tipo di attrezzo solo come riserva.
+function stepOf(ex){return ex.step||STEP[ex.equip]||1;}
+const r2=x=>Math.round(x*100)/100;
+const fmtKg=w=>String(w).replace('.',',');
+// Primo multiplo del passo strettamente superiore al peso attuale.
+function nextLoad(w,step){return r2((Math.floor(r2(w/step)+1e-9)+1)*step);}
+// Limiti di carico dell'esercizio (macchine): il peso proposto resta tra min e max.
+function clampLoad(w,ex){if(ex.max!=null&&w>ex.max)w=ex.max;if(ex.min!=null&&w<ex.min)w=ex.min;return w;}
 function targetFor(ex,info){
   const last=lastOf(ex.id);
   if(!last)return{w:null,reps:ex.lo,reason:'prima volta: scegli il carico'};
@@ -391,13 +399,17 @@ function targetFor(ex,info){
   const hitTop=last.sets.length>=ex.sets&&last.sets[0].r>=ex.hi&&last.sets.every(x=>x.r>=ex.lo);
   if(hitTop){
     if(ex.equip==='bodyweight')return{w:0,reps:ex.lo,reason:'top chiuso → passa alla variante più difficile'};
-    if(lw>0){const inc=incFor(lw,ex.equip);return{w:lw+inc,reps:ex.lo,reason:'serie 1 al top, resto in range → +'+inc+' kg'};}
+    if(lw>0){
+      if(ex.max!=null&&lw>=ex.max)return{w:ex.max,reps:ex.lo,reason:'top chiuso al carico massimo della macchina ('+fmtKg(ex.max)+' kg): resta a questo peso, rallenta la discesa'};
+      const nw=clampLoad(nextLoad(lw,stepOf(ex)),ex);
+      return{w:nw,reps:ex.lo,reason:'serie 1 al top, resto in range → '+fmtKg(nw)+' kg (passo '+fmtKg(stepOf(ex))+' kg)'};
+    }
     return{w:0,reps:ex.lo,reason:'top chiuso → più ripetizioni'};
   }
-  return{w:lw||null,reps:ex.lo,reason:'punta a più ripetizioni'};
+  return{w:lw>0?clampLoad(lw,ex):null,reps:ex.lo,reason:'punta a più ripetizioni'};
 }
 function fmtSets(sets){return sets.map(s=>s.r).join('\u00b7');}
-function fmtLast(sets){if(!sets||!sets.length)return '';const ws=sets.map(s=>s.w||0);const eq=ws.every(w=>w===ws[0]);if(eq){return (ws[0]?ws[0]+' kg × ':'')+sets.map(s=>s.r).join('\u00b7');}return sets.map(s=>(s.w||0)+'×'+s.r).join(' \u00b7 ');}
+function fmtLast(sets){if(!sets||!sets.length)return '';const ws=sets.map(s=>s.w||0);const eq=ws.every(w=>w===ws[0]);if(eq){return (ws[0]?fmtKg(ws[0])+' kg × ':'')+sets.map(s=>s.r).join('\u00b7');}return sets.map(s=>fmtKg(s.w||0)+'×'+s.r).join(' \u00b7 ');}
 
 let cur=null;
 let _activeRef=null;
@@ -416,7 +428,7 @@ function rowsFor(ex){
   }
   return a.data[ex.id];
 }
-function updateSet(id,i,field,val){const a=getActiveRef();if(!a.data[id])return;a.data[id][i][field]=val;
+function updateSet(id,i,field,val){const a=getActiveRef();if(!a.data[id])return;val=String(val).replace(',','.').trim();a.data[id][i][field]=val;
   if(field==='w'&&i===0&&val!==''){for(let j=1;j<a.data[id].length;j++){if(!a.data[id][j].done){a.data[id][j].w=val;const inp=document.getElementById('w_'+id+'_'+j);if(inp)inp.value=val;}}}
   LS.s(KA,a);}
 function sessionDone(){
@@ -437,7 +449,7 @@ function toggleDone(id,i,rest){
     if(t&&t.w>0&&w>t.w){
       a.conf=a.conf||{};
       if(!(a.conf[id]>=w)){
-        if(!confirm('Hai inserito '+w+' kg, sopra i '+t.w+' proposti. Confermi?'))return;
+        if(!confirm('Hai inserito '+fmtKg(w)+' kg, sopra i '+fmtKg(t.w)+' proposti. Confermi?'))return;
         a.conf[id]=w;
       }
     }
@@ -512,7 +524,7 @@ function renderToday(){
       const t=targetFor(ex,info);
       const last=lastOf(ex.id);
       const done=exDone(ex);
-      const tg=t.w!=null?(t.w>0?'→ '+t.w+' kg':'a corpo libero'):'da impostare';
+      const tg=t.w!=null?(t.w>0?'→ '+fmtKg(t.w)+' kg':'a corpo libero'):'da impostare';
       const lastTxt=last?'ultima '+fmtLast(last.sets):'-';
       const num=String(idx+1).padStart(2,'0');
       inner+='<div class="led-row '+(done?'done':'')+'" onclick="openFocusEx('+idx+')">'
@@ -563,12 +575,12 @@ function renderExFull(ex,rir){
       +'<button class="set-ck" onclick="toggleDone(\''+ex.id+'\','+i+','+ex.rest+')">'+(r.done?'☑':'☐')+'</button>'
       +'</div>';
   });
-  const lastTxt=last?'ultima '+fmtLast(last.sets)+(mx&&mx.w?' · max '+mx.w+' kg':''):'nessuno storico';
+  const lastTxt=last?'ultima '+fmtLast(last.sets)+(mx&&mx.w?' · max '+fmtKg(mx.w)+' kg':''):'nessuno storico';
   return '<div class="fc-ex">'
     +'<div class="fc-nm iz-dsp">'+ex.name+ytIcon(ex)+'</div>'
     +'<div class="fc-meta">'
-    +'<span class="fc-sr">'+ex.sets+' × '+ex.lo+'–'+ex.hi+'</span>'
-    +(t.w!=null&&t.w>0?'<span class="tgt">→ '+t.w+' kg</span>':'')
+    +'<span class="fc-sr">'+ex.sets+' × '+ex.lo+'–'+ex.hi+(ex.perSide?' per lato':'')+'</span>'
+    +(t.w!=null&&t.w>0?'<span class="tgt">→ '+fmtKg(t.w)+' kg</span>':'')
     +'<span class="cn">'+rir+'</span>'
     +'</div>'
     +'<div class="fc-last">'+lastTxt+'</div>'
@@ -595,7 +607,7 @@ function renderCoupled(grp,rir){
       +'<div class="cpl-h-top"><span class="cpl-dot"></span><span class="fc-nm iz-dsp cpl-nm">'+ex.name+'</span>'+ytIcon(ex)+'</div>'
       +'<div class="cpl-meta">'
       +'<span class="fc-sr">'+ex.sets+'\u00d7'+ex.lo+'\u2013'+ex.hi+'</span>'
-      +(t.w!=null&&t.w>0?'<span class="tgt">\u2192 '+t.w+' kg</span>':'')
+      +(t.w!=null&&t.w>0?'<span class="tgt">\u2192 '+fmtKg(t.w)+' kg</span>':'')
       +'<span class="cn">'+(last?'ult. '+fmtLast(last.sets):'-')+'</span>'
       +'<button class="set-add cpl-add" onclick="addSet(\''+ex.id+'\')">+ serie</button>'
       +'</div>'
@@ -737,7 +749,7 @@ function renderEditSess(){
   }
   document.getElementById('es-body').innerHTML=html;
 }
-function updateEditSet(ei,si,f,v){if(!editCtx)return;editCtx.data[ei].sets[si][f]=(v===''?'':+v);}
+function updateEditSet(ei,si,f,v){if(!editCtx)return;editCtx.data[ei].sets[si][f]=(v===''?'':+String(v).replace(',','.'));}
 function addEditSet(ei){if(!editCtx)return;const ss=editCtx.data[ei].sets;ss.push({w:ss.length?ss[ss.length-1].w:'',r:''});renderEditSess();}
 function removeEditSet(ei,si){if(!editCtx)return;editCtx.data[ei].sets.splice(si,1);renderEditSess();}
 function addEditExercise(id){
@@ -755,12 +767,12 @@ function saveEditSession(){
 function renderProgram(){
   const info=infoFor(cfg.done);
   let html='<div class="sec"><div class="sec-h">programma</div>'
-    +'<div class="pg-info">Ciclo a sedute, 2 schede che ruotano: Upper \u2192 Lower \u2192 Upper \u2192 Lower. Niente blocchi n\u00e9 fasi: <b>doppia progressione</b> pura. Quando chiudi tutte le serie al top delle ripetizioni, sali di carico (EZ-bar +1 kg, manubri al manubrio successivo); negli esercizi a corpo libero si progredisce a ripetizioni e poi di <b>variante</b> (es. push-up: ginocchia \u2192 standard \u2192 piedi rialzati). Reverse fly e alzate laterali sono in <b>superset</b>: una serie dell\u2019uno subito seguita da una dell\u2019altro, recupero dopo la coppia. 4 sedute a settimana, riposo libero.<br><br>Intensit\u00e0: <b>fermati 1\u20132 ripetizioni prima del cedimento</b>. Ogni 8\u201310 settimane, se senti stanchezza accumulata, concediti una settimana leggera: stessi esercizi, met\u00e0 serie, \u221230% di carico.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b>.</div>';
+    +'<div class="pg-info">Allenamento in <b>palestra</b> con macchine e manubri. Ciclo a sedute, 2 schede che ruotano: Upper \u2192 Lower \u2192 Upper \u2192 Lower. 4 sedute a settimana, riposo libero. Niente blocchi n\u00e9 fasi: <b>doppia progressione</b> pura.<br><br>Range 8\u201312 (crunch 10\u201312). Si sale di carico quando la serie 1 arriva al top delle ripetizioni e tutte le altre serie restano almeno al minimo del range. Il nuovo peso \u00e8 il primo multiplo del <b>passo dell\u2019esercizio</b> superiore al peso attuale: leg press 10 kg, altre macchine 5 kg, manubri 2,5 kg (per esempio alzate laterali 6 \u2192 7,5 \u2192 10). Sulle macchine il peso proposto non supera il massimo del pacco pesi. Il crunch su fit ball \u00e8 a corpo libero: si progredisce a ripetizioni e poi di <b>variante</b>, mai di kg.<br><br>Due coppie in <b>superset</b>: reverse fly e alzate laterali, curl ed estensione tricipiti. Una serie dell\u2019uno subito seguita da una dell\u2019altro, recupero dopo la coppia. Nel rematore e nel bulgarian split squat il recupero parte dopo aver completato i due lati.<br><br>Per ogni esercizio con manubri usa sempre lo <b>stesso tipo di manubrio</b>, fisso o componibile: i pesi reali possono differire.<br><br>Intensit\u00e0: <b>fermati 1\u20132 ripetizioni prima del cedimento</b>. Ogni 8\u201310 settimane, se senti stanchezza accumulata, concediti una settimana leggera: stessi esercizi, met\u00e0 serie, \u221230% di carico.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b>.</div>';
   ['upper','lower'].forEach(k=>{
     const t=TEMPLATES[k];
     html+='<div class="pg"><div class="pg-nm">'+t.name+'<span>'+t.focus+'</span></div>';
     t.ex().forEach(e=>{
-      html+='<div class="pg-ex"><span>'+e.name+(e.abs?' <span style="color:var(--dimmer)">core</span>':'')+'</span><span>'+e.sets+'\u00d7'+e.lo+'\u2013'+e.hi+'</span></div>';
+      html+='<div class="pg-ex"><span>'+e.name+(e.abs?' <span style="color:var(--dimmer)">core</span>':'')+'</span><span>'+e.sets+'\u00d7'+e.lo+'\u2013'+e.hi+(e.perSide?' per lato':'')+(e.equip!=='bodyweight'?' \u00b7 +'+fmtKg(stepOf(e))+' kg':'')+'</span></div>';
     });
     html+='</div>';
   });
