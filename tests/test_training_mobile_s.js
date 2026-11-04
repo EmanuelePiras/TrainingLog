@@ -37,8 +37,8 @@ const UPPER = [
   ['triextdb', 'Estensione tricipiti con manubrio sopra la testa', 3, 8, 12, 60, 'dumbbell']
 ];
 const LOWER = [
-  ['legpress', 'Leg press', 3, 8, 12, 120, 'machine'],
-  ['rdldb', 'Stacco rumeno con manubri', 3, 8, 12, 120, 'dumbbell'],
+  ['legpress', 'Leg press', 3, 8, 12, 90, 'machine'],
+  ['rdldb', 'Stacco rumeno con manubri', 3, 8, 12, 90, 'dumbbell'],
   ['lunge', 'Bulgarian split squat con manubri', 3, 8, 12, 90, 'dumbbell'],
   ['hipthrustdb', 'Hip thrust con manubrio', 3, 8, 12, 90, 'dumbbell'],
   ['calf', 'Calf raise in piedi con manubri', 3, 8, 12, 60, 'dumbbell'],
@@ -76,6 +76,14 @@ test('schede: elenco, ordine, nomi, serie, range, recuperi, attrezzo', () => {
     const got = a.json('TEMPLATES.' + k + '.ex()').map(e => [e.id, e.name, e.sets, e.lo, e.hi, e.rest, e.equip]);
     assert.deepStrictEqual(got, exp, 'scheda ' + k);
   });
+});
+
+test('recupero massimo di 90 secondi in tutti gli esercizi', () => {
+  const a = app(0);
+  ['upper', 'lower'].forEach(k => a.json('TEMPLATES.' + k + '.ex()').forEach(e => {
+    assert.ok(typeof e.rest === 'number' && e.rest > 0, e.id + ' recupero mancante');
+    assert.ok(e.rest <= 90, e.id + ' recupero ' + e.rest + ' s oltre 90');
+  }));
 });
 
 test('nessun bilanciere, nessun range oltre 12, core crunch su fit ball', () => {
