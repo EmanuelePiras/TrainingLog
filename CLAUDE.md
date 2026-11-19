@@ -17,12 +17,14 @@ Non inserire mai nei file, nei commit o nei messaggi: chiavi API, token, passwor
 
 ## Regole del programma: training_mobile.html
 - Il ciclo conta le sedute completate, non i giorni: saltare giorni non cambia nulla. Rotazione: Lower A, Upper A, Lower B, Upper B.
-- Macrociclo di 28 sedute (7 rotazioni): Accumulo base (2 rotazioni, range 6-8, 2 RIR), Accumulo+ (2 rotazioni, 5-7, 1-2 RIR), Intensificazione (2 rotazioni, 4-6, 1 RIR), Deload (1 rotazione, 60% del peso di riferimento, 2 serie). I range per fase valgono solo per le quattro alzate principali (squat low bar, panca piana, stacco da terra, military press, marcate main: true). Gli accessori hanno range fissi.
+- Macrociclo di 28 sedute (7 rotazioni): Accumulo base (2 rotazioni, range 6-8, 2 RIR), Accumulo+ (2 rotazioni, 5-7, 1-2 RIR), Intensificazione (2 rotazioni, 4-6, 1 RIR), Deload (1 rotazione, due modalità). I range per fase valgono solo per le quattro alzate principali (squat low bar, panca piana, stacco da terra, military press, marcate main: true). Gli accessori hanno range fissi.
+- Deload: la modalità si sceglie alla prima seduta della rotazione di deload, prima di spuntare serie, e vale per tutte e 4 le sedute (salvata in tt_cfg come deload: {macro, mode}, campo facoltativo; senza scelta vale A). A (predefinita): 85% del peso di riferimento, metà delle serie arrotondata per eccesso (4 e 3 diventano 2), ripetizioni al minimo del range, recupero massimo 120 s. B: 60% del peso di riferimento, 2 serie, recupero massimo 90 s. Nel deload non c'è pendolo né tecnica.
 - Pendolo squat/stacco: a rotazioni alterne uno dei due è di spinta (4 serie, progressione piena) e l'altro di tecnica (3 serie, -10% di carico).
 - Doppia progressione. Il riferimento è il peso della serie 1 dell'ultima seduta piena (si ignorano deload e settimane di tecnica, tranne una tecnica eseguita a un peso almeno pari all'ultima seduta piena). Si sale quando la serie 1 raggiunge il top del range in vigore in quella seduta e tutte le altre serie restano almeno al minimo del range. Incremento di circa 2,5% arrotondato ai passi di carico: bilanciere, macchine e corpo libero 1 kg; manubri 1 kg sotto i 20 kg, 2 kg da 20 a 35 kg, 1 kg da 36 kg in su.
 - Cambio di fase: se il top non era chiuso, stesso peso con il nuovo range. Dopo il deload si riparte dall'accumulo base a -7% rispetto al peso dell'intensificazione.
 - Tetto di 12 ripetizioni in ogni esercizio.
-- Esercizi accoppiati con serie intercalate in un'unica sequenza: panca + rematore (serie alternate, recupero dopo ogni serie) e alzate laterali + face pull (superset, recupero solo dopo la seconda).
+- Volume di tirata: rematore manubrio e trazioni zavorrate a 4 serie; in Upper B, dopo l'inclinata 30° manubri, rematore con petto appoggiato su panca inclinata (3x8-10, 90 s, manubri).
+- Esercizi accoppiati con serie intercalate in un'unica sequenza: panca + rematore (4 serie ciascuno, serie alternate, recupero di 120 s dopo ogni serie) e alzate laterali + face pull (superset, recupero solo dopo la seconda).
 - Schema di riscaldamento sulle alzate principali, solo visuale e non registrato.
 
 ## Regole del programma: training_mobile_s.html

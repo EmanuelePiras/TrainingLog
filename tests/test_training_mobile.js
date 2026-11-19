@@ -7,10 +7,11 @@ const FILE = 'training_mobile.html';
 const T = [];
 const test = (name, fn) => T.push({ name: 'training_mobile: ' + name, fn });
 
-const CFG = done => ({ start: '2026-01-05', done, sync: {}, theme: 'light', ytChannel: 'Canale Test' });
+const CFG = (done, extra) => Object.assign({ start: '2026-01-05', done, sync: {}, theme: 'light', ytChannel: 'Canale Test' }, extra || {});
 const S = (idx, tplKey, phase, entries) => ({ idx, date: '2026-01-05', tplKey, name: tplKey, phase, entries });
 const E = (id, sets, tech) => ({ id, name: id, sets: sets.map(([w, r]) => ({ w, r })), tech: !!tech });
-const app = (done, sessions) => load(FILE, { storage: { tt_cfg: CFG(done), tt_sessions: sessions || [] } });
+const app = (done, sessions, extra) => load(FILE, { storage: { tt_cfg: CFG(done, extra), tt_sessions: sessions || [] } });
+const modeB = done => ({ deload: { macro: Math.floor(done / 28), mode: 'B' } });
 const target = (a, done, id) => a.json('targetFor(buildSession(' + done + ').ex.find(e=>e.id==="' + id + '"),infoFor(' + done + '))');
 const exOf = (a, done, id) => a.json('buildSession(' + done + ').ex.find(e=>e.id==="' + id + '")');
 // Apre la schermata esercizio sul passo che contiene l'esercizio indicato.
@@ -64,9 +65,51 @@ test('gli accessori non cambiano range con la fase', () => {
   });
 });
 
-test('nel deload tutte le serie sono 2', () => {
+test('deload A (predefinito): meta\' delle serie, ripetizioni al minimo, recupero max 120 s', () => {
   const a = app(0);
-  for (let d = 24; d < 28; d++) a.json('buildSession(' + d + ').ex').forEach(e => assert.strictEqual(e.sets, 2, e.id + ' alla seduta ' + d));
+  for (let d = 24; d < 28; d++) {
+    assert.strictEqual(a.ev('infoFor(' + d + ').deloadMode'), 'A', 'modalita\' alla seduta ' + d);
+    const tplKey = a.ev('infoFor(' + d + ').tplKey');
+    const tpl = a.json('TEMPLATES.' + tplKey + '.ex()');
+    a.json('buildSession(' + d + ').ex').forEach((e, i) => {
+      assert.strictEqual(e.sets, Math.ceil(tpl[i].sets / 2), e.id + ' serie alla seduta ' + d);
+      assert.strictEqual(e.hi, e.lo, e.id + ' ripetizioni al minimo alla seduta ' + d);
+      assert.strictEqual(e.lo, tpl[i].lo, e.id + ' minimo del range alla seduta ' + d);
+      assert.ok(e.rest <= 120, e.id + ' recupero ' + e.rest + ' alla seduta ' + d);
+      assert.ok(!e.tech, e.id + ' di tecnica nel deload');
+    });
+  }
+});
+
+test('deload B: 2 serie e recupero max 90 s', () => {
+  const a = app(24, [], modeB(24));
+  for (let d = 24; d < 28; d++) {
+    assert.strictEqual(a.ev('infoFor(' + d + ').deloadMode'), 'B', 'modalita\' alla seduta ' + d);
+    a.json('buildSession(' + d + ').ex').forEach(e => {
+      assert.strictEqual(e.sets, 2, e.id + ' alla seduta ' + d);
+      assert.ok(e.rest <= 90, e.id + ' recupero ' + e.rest + ' alla seduta ' + d);
+    });
+  }
+  assert.strictEqual(a.ev('infoFor(52).deloadMode'), 'A', 'la scelta vale solo per il macrociclo in cui e\' stata fatta');
+});
+
+test('deload: scelta solo alla prima seduta e prima di spuntare serie', () => {
+  const a = app(24);
+  a.ev('renderToday()');
+  assert.ok(/setDeloadMode\('B'\)/.test(a.el('v-today').innerHTML), 'scelta visibile alla prima seduta');
+  a.ev('setDeloadMode("B")');
+  assert.strictEqual(a.ev('infoFor(24).deloadMode'), 'B');
+  assert.strictEqual(a.ev('cur.ex.find(e=>e.id==="squat").sets'), 2);
+  assert.deepStrictEqual(JSON.parse(a.storage.getItem('tt_cfg')).deload, { macro: 0, mode: 'B' });
+  a.ev('cur.ex.forEach(e=>rowsFor(e))');
+  a.ev('getActiveRef().data.squat[0].done=true');
+  a.ev('setDeloadMode("A")');
+  assert.strictEqual(a.ev('infoFor(24).deloadMode'), 'B', 'nessun cambio a seduta iniziata');
+  const b = app(25, [], modeB(25));
+  b.ev('renderToday()');
+  assert.ok(!/setDeloadMode/.test(b.el('v-today').innerHTML), 'nessuna scelta dalla seconda seduta');
+  b.ev('setDeloadMode("A")');
+  assert.strictEqual(b.ev('infoFor(25).deloadMode'), 'B');
 });
 
 test('pendolo squat/stacco', () => {
@@ -150,9 +193,24 @@ test('peso g) tecnica a peso inferiore resta esclusa: riferimento 88', () => {
   assert.strictEqual(target(a, 8, 'squat').w, 88);
 });
 
-test('peso h) deload al 60%: 72', () => {
+test('peso h) deload A all\'85%: 102', () => {
   const a = app(24, [S(16, 'lowerA', 'Intensificazione', [E('squat', [[120, 5], [120, 5], [120, 5], [120, 4]])])]);
+  const t = target(a, 24, 'squat');
+  assert.strictEqual(t.w, 102);
+  assert.strictEqual(t.reps, 4);
+});
+
+test('peso h) deload B al 60%: 72', () => {
+  const a = app(24, [S(16, 'lowerA', 'Intensificazione', [E('squat', [[120, 5], [120, 5], [120, 5], [120, 4]])])], modeB(24));
   assert.strictEqual(target(a, 24, 'squat').w, 72);
+});
+
+test('peso e) dopo il deload A: 112', () => {
+  const a = app(32, [
+    S(16, 'lowerA', 'Intensificazione', [E('squat', [[120, 6], [120, 6], [120, 5], [120, 5]])]),
+    S(24, 'lowerA', 'Deload', [E('squat', [[102, 4], [102, 4]])])
+  ]);
+  assert.strictEqual(target(a, 32, 'squat').w, 112);
 });
 
 // Passi di carico
@@ -180,11 +238,32 @@ test('incrementi proposti', () => {
 test('timer: serie alternate panca e rematore, recupero dopo ogni serie', () => {
   const a = app(1);
   focusOn(a, 'bench');
-  a.ev('toggleDone("bench",0,150)');
+  a.ev('toggleDone("bench",0,120)');
   assert.ok(timer(a).run, 'recupero dopo la panca');
   a.ev('timerStop()');
-  a.ev('toggleDone("rowdb",0,150)');
+  a.ev('toggleDone("rowdb",0,120)');
   assert.ok(timer(a).run, 'recupero dopo il rematore');
+});
+
+test('panca e rematore: 4 serie ciascuno, recupero 120 s', () => {
+  const a = app(0);
+  ['bench', 'rowdb'].forEach(id => {
+    const e = exOf(a, 1, id);
+    assert.strictEqual(e.sets, 4, id + ' serie');
+    assert.strictEqual(e.rest, 120, id + ' recupero');
+  });
+});
+
+test('Upper B: trazioni 4 serie, rematore petto appoggiato dopo l\'inclinata', () => {
+  const a = app(0);
+  const ex = a.json('buildSession(3).ex');
+  const ids = ex.map(e => e.id);
+  assert.strictEqual(ex.find(e => e.id === 'pullup').sets, 4);
+  assert.strictEqual(ids.indexOf('rowcs'), ids.indexOf('inclinedb') + 1);
+  const r = ex.find(e => e.id === 'rowcs');
+  assert.deepStrictEqual([r.sets, r.lo, r.hi, r.rest, r.equip], [3, 8, 10, 90, 'dumbbell']);
+  assert.ok(!r.sup, 'non accoppiato');
+  assert.strictEqual(a.ev('ID2YT.rowcs'), 'chest supported dumbbell row');
 });
 
 test('timer: superset alzate laterali e face pull, recupero solo dopo la seconda', () => {
@@ -322,7 +401,7 @@ test('coppie rese come sequenza intercalata', () => {
   const a = app(1);
   focusOn(a, 'bench');
   const seq = Array.from(a.el('fc-body').innerHTML.matchAll(/toggleDone\('(\w+)',(\d+)/g)).map(m => m[1] + m[2]);
-  assert.deepStrictEqual(seq, ['bench0', 'rowdb0', 'bench1', 'rowdb1', 'bench2', 'rowdb2', 'bench3']);
+  assert.deepStrictEqual(seq, ['bench0', 'rowdb0', 'bench1', 'rowdb1', 'bench2', 'rowdb2', 'bench3', 'rowdb3']);
 });
 
 test('riscaldamento sulle alzate principali', () => {

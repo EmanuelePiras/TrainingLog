@@ -70,6 +70,7 @@ button{cursor:pointer;background:none;border:none}
 .t-name{font-size:46px;font-weight:800;line-height:.86;letter-spacing:-.01em;margin:5px 0 3px}
 .t-focus{font-size:12px;color:var(--dim);margin-bottom:14px}
 .t-chips{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:11px}
+.dl-pick{margin-top:14px}.dl-pick .btn{font-size:14px;padding:10px 6px}.dl-lbl{font-size:11px;color:var(--dim);margin-bottom:7px}
 .ck{display:inline-flex;align-items:center;gap:6px;color:var(--paper)}
 .sq{width:9px;height:9px;background:var(--acc);display:inline-block;flex-shrink:0}
 .cn{color:var(--dim)}
@@ -323,9 +324,17 @@ const PHASES=[
   {name:'Accumulo base',rir:'2 RIR',deload:false,main:{lo:6,hi:8}},
   {name:'Accumulo+',rir:'1–2 RIR',deload:false,main:{lo:5,hi:7}},
   {name:'Intensificazione',rir:'1 RIR',deload:false,main:{lo:4,hi:6}},
-  {name:'Deload',rir:'~60% · 2 serie',deload:true,main:{lo:4,hi:6}}
+  {name:'Deload',rir:'scarico',deload:true,main:{lo:4,hi:6}}
 ];
 const MACRO_LEN=28;
+// Scarico: modalita' scelta alla prima seduta della rotazione di deload, valida per le 4 sedute.
+// A (predefinita): 85% del riferimento, meta' delle serie, ripetizioni al minimo del range, recupero max 120 s.
+// B: 60% del riferimento, 2 serie, recupero max 90 s.
+const DELOAD={A:{pct:0.85,maxRest:120,label:'scarico A · 85% · metà serie'},B:{pct:0.60,maxRest:90,label:'scarico B · 60% · 2 serie'}};
+function deloadModeFor(done){
+  const m=Math.floor(done/MACRO_LEN);
+  return(typeof cfg!=='undefined'&&cfg&&cfg.deload&&cfg.deload.macro===m&&cfg.deload.mode==='B')?'B':'A';
+}
 const STEP={barbell:1,dumbbell:2,machine:1,bodyweight:1};
 function stepFor(w,equip){
   if(equip==='dumbbell'){if(w<20)return 1;if(w<36)return 2;return 1;}
@@ -346,8 +355,8 @@ const TEMPLATES={
     ]},
   upperA:{name:'Upper A',focus:'forza · orizzontale (panca)',
     ex:b=>[
-      {id:'bench',main:true,name:'Panca piana',sets:4,lo:4,hi:6,rest:150,equip:'barbell',sup:'A1',suptype:'alternate',yt:'barbell bench press',note:'Serie alternate con rematore. Scapole addotte, percorso controllato.'},
-      {id:'rowdb',name:'Rematore manubrio',sets:3,lo:6,hi:8,rest:150,equip:'dumbbell',sup:'A1',suptype:'alternate',yt:'one arm dumbbell row',note:'Serie alternate con panca. Tira di gomito, gabbia aperta.'},
+      {id:'bench',main:true,name:'Panca piana',sets:4,lo:4,hi:6,rest:120,equip:'barbell',sup:'A1',suptype:'alternate',yt:'barbell bench press',note:'Serie alternate con rematore. Scapole addotte, percorso controllato.'},
+      {id:'rowdb',name:'Rematore manubrio',sets:4,lo:6,hi:8,rest:120,equip:'dumbbell',sup:'A1',suptype:'alternate',yt:'one arm dumbbell row',note:'Serie alternate con panca. Tira di gomito, gabbia aperta.'},
       {id:'dip',name:'Dip zavorrati',sets:3,lo:7,hi:9,rest:120,equip:'bodyweight',yt:'weighted chest dip',note:'Petto/tricipiti. Busto leggermente avanti per il petto.'},
       {id:'curlinc',name:'Curl inclinato manubri',sets:3,lo:8,hi:10,rest:90,equip:'dumbbell',yt:'incline dumbbell curl',note:'Panca a 45\u00b0, gomito dietro il busto = massimo allungamento del capo lungo.'},
       {id:'crunchcable',name:'Crunch ai cavi',sets:3,lo:10,hi:12,rest:60,equip:'machine',abs:true,yt:'cable crunch',note:'Addome: flessione caricabile. Arrotonda la colonna, espira in contrazione.'}
@@ -362,8 +371,9 @@ const TEMPLATES={
   upperB:{name:'Upper B',focus:'forza · verticale (OHP)',
     ex:b=>[
       {id:'ohp',main:true,name:'Military press',sets:4,lo:4,hi:6,rest:150,equip:'barbell',yt:'standing overhead press',note:'Spinta verticale in piedi, core stretto, glutei contratti.'},
-      {id:'pullup',name:'Trazioni zavorrate',sets:3,lo:6,hi:10,rest:150,equip:'bodyweight',yt:'weighted pull up',note:'Allungamento pieno in basso, mento sopra la sbarra.'},
+      {id:'pullup',name:'Trazioni zavorrate',sets:4,lo:6,hi:10,rest:150,equip:'bodyweight',yt:'weighted pull up',note:'Allungamento pieno in basso, mento sopra la sbarra.'},
       {id:'inclinedb',name:'Inclinata 30\u00b0 manubri',sets:3,lo:8,hi:10,rest:120,equip:'dumbbell',yt:'incline dumbbell press',note:'Seconda esposizione petto, angolo alto.'},
+      {id:'rowcs',name:'Rematore petto appoggiato',sets:3,lo:8,hi:10,rest:90,equip:'dumbbell',yt:'chest supported dumbbell row',note:'Panca inclinata 30-45\u00b0, petto appoggiato, manubri pendenti. Tira di gomito verso i fianchi, scapole addotte in alto, busto fermo sulla panca. Stesso tipo di manubrio ogni volta.'},
       {id:'lateral',name:'Alzate laterali',sets:3,lo:10,hi:12,rest:60,equip:'dumbbell',sup:'B1',suptype:'superset',yt:'lateral raise',note:'Superset con face pull. Salita controllata, niente slancio.'},
       {id:'facepull',name:'Face pull / rear delt',sets:3,lo:10,hi:12,rest:60,equip:'machine',sup:'B1',suptype:'superset',yt:'face pull',note:'Superset con alzate. Deltoide posteriore + salute della spalla.'},
       {id:'dragonflag',name:'Dragon flag / ab wheel',sets:3,lo:4,hi:8,rest:75,equip:'bodyweight',abs:true,yt:'dragon flag',note:'Addome: anti-estensione. Corpo rigido, controlla la discesa.'}
@@ -391,7 +401,9 @@ function infoFor(done){
   let phase;
   if(inMacro<8)phase=PHASES[0];else if(inMacro<16)phase=PHASES[1];else if(inMacro<24)phase=PHASES[2];else phase=PHASES[3];
   const heavy=(Math.floor(done/4)%2===0)?'squat':'deadlift';
-  return{done,tplKey,inMacro,rotInMacro,phase,heavy};
+  const deloadMode=phase.deload?deloadModeFor(done):null;
+  const rir=phase.deload?DELOAD[deloadMode].label:phase.rir;
+  return{done,tplKey,inMacro,rotInMacro,phase,heavy,deloadMode,rir};
 }
 function buildSession(done){
   const info=infoFor(done);
@@ -401,7 +413,12 @@ function buildSession(done){
     if(e.main&&!info.phase.deload){e.lo=info.phase.main.lo;e.hi=info.phase.main.hi;}
     if((e.id==='squat'||e.id==='deadlift')&&e.id!==info.heavy&&!info.phase.deload){e.tech=true;e.sets=3;}
   });
-  if(info.phase.deload)ex=ex.map(e=>({...e,sets:Math.min(e.sets,2)}));
+  if(info.phase.deload){
+    const dm=DELOAD[info.deloadMode];
+    ex=ex.map(e=>info.deloadMode==='B'
+      ?{...e,sets:Math.min(e.sets,2),rest:Math.min(e.rest,dm.maxRest)}
+      :{...e,sets:Math.max(1,Math.ceil(e.sets/2)),hi:e.lo,rest:Math.min(e.rest,dm.maxRest)});
+  }
   return{info,tpl,ex};
 }
 function buildSteps(ex){
@@ -428,7 +445,7 @@ function targetFor(ex,info){
   let base=null;for(let i=hist.length-1;i>=0;i--){const h=hist[i];if(h.phase==='Deload')continue;if(!h.tech||!full||s1(h)>=s1(full)){base=h;break;}}
   if(!base)base=hist[hist.length-1];
   const bw=s1(base);
-  if(info.phase.deload)return{w:bw?roundLoad(bw*0.6,ex.equip):null,reps:ex.lo,reason:'deload ~60%'};
+  if(info.phase.deload){const dm=DELOAD[info.deloadMode||'A'];return{w:bw?roundLoad(bw*dm.pct,ex.equip):null,reps:ex.lo,reason:dm.label+(info.deloadMode==='B'?'':' · '+ex.lo+' rip.')};}
   if(ex.tech)return{w:bw?roundLoad(bw*0.9,ex.equip):null,reps:ex.lo,reason:'tecnica −10% · '+ex.sets+' serie'};
   if(ex.main&&base.phase==='Intensificazione'&&info.phase.name==='Accumulo base'&&bw>0)
     return{w:roundLoad(bw*0.93,ex.equip),reps:ex.lo,reason:'nuovo ciclo → −7%'};
@@ -455,6 +472,7 @@ function warmupFor(w,equip){
   if(p80>p60)steps.push(p80+'\u00d72');
   return steps.join(' \u00b7 ');
 }
+function rng(e){return e.lo===e.hi?String(e.lo):e.lo+'\u2013'+e.hi;}
 function fmtSets(sets){return sets.map(s=>s.r).join('\u00b7');}
 function fmtLast(sets){if(!sets||!sets.length)return '';const ws=sets.map(s=>s.w||0);const eq=ws.every(w=>w===ws[0]);if(eq){return (ws[0]?ws[0]+' kg × ':'')+sets.map(s=>s.r).join('\u00b7');}return sets.map(s=>(s.w||0)+'×'+s.r).join(' \u00b7 ');}
 
@@ -563,9 +581,9 @@ function renderToday(){
     +'<div class="t-chips">'
     +'<span class="ck"><span class="sq"></span>'+ph.name+'</span>'
     +'<span class="'+(ph.deload?'cd':'cn')+'">rot. '+info.rotInMacro+'/7</span>'
-    +'<span class="cn">'+ph.rir+'</span>'
+    +'<span class="cn">'+info.rir+'</span>'
     +((info.tplKey==='lowerA'||info.tplKey==='lowerB')&&!ph.deload?'<span class="cn">spinta: '+(info.heavy==='squat'?'squat':'stacco')+'</span>':'')
-    +'</div></div><div class="led">';
+    +'</div>'+deloadPicker(info)+'</div><div class="led">';
   cur.steps.forEach(grp=>{
     const sup=grp.length>1;
     const stype=sup?(cur.ex[grp[0]].suptype||'superset'):'';
@@ -581,13 +599,31 @@ function renderToday(){
       inner+='<div class="led-row '+(done?'done':'')+'" onclick="openFocusEx('+idx+')">'
         +'<div class="led-i">'+(done?'✓':num)+'</div>'
         +'<div><div class="led-nm iz-dsp">'+ex.name+'</div><div class="led-last">'+lastTxt+'</div></div>'
-        +'<div class="led-data"><div class="led-sr">'+ex.sets+'×'+ex.lo+'–'+ex.hi+(ex.tech?' <span style="color:var(--acc)">tec</span>':'')+'</div><div class="led-tg">'+tg+'</div></div>'
+        +'<div class="led-data"><div class="led-sr">'+ex.sets+'×'+rng(ex)+(ex.tech?' <span style="color:var(--acc)">tec</span>':'')+'</div><div class="led-tg">'+tg+'</div></div>'
         +'</div>';
     });
     html+=sup?'<div class="sup"><div class="sup-l">'+(stype==='alternate'?'serie alternate':'superset')+'</div>'+inner+'</div>':inner;
   });
   html+='</div><div class="complete-wrap"><button class="complete" onclick="completeSession()">Completa seduta</button></div>';
   document.getElementById('v-today').innerHTML=html;
+}
+
+function deloadStarted(){const a=getActiveRef();return Object.keys(a.data||{}).some(k=>(a.data[k]||[]).some(r=>r.done));}
+function deloadPicker(info){
+  if(!info.phase.deload||info.inMacro!==24||deloadStarted())return '';
+  const m=info.deloadMode;
+  return '<div class="dl-pick"><div class="dl-lbl">modalità di scarico per le 4 sedute</div><div class="ss-row">'
+    +'<button class="btn'+(m==='A'?' acc':'')+'" onclick="setDeloadMode(\'A\')">A · 85% · metà serie</button>'
+    +'<button class="btn'+(m==='B'?' acc':'')+'" onclick="setDeloadMode(\'B\')">B · 60% · 2 serie</button>'
+    +'</div></div>';
+}
+function setDeloadMode(mode){
+  const info=infoFor(cfg.done);
+  if(!info.phase.deload||info.inMacro!==24||deloadStarted())return;
+  if(mode!=='A'&&mode!=='B')return;
+  cfg.deload={macro:Math.floor(cfg.done/MACRO_LEN),mode};saveCfg();
+  _activeRef={idx:cfg.done,data:{}};LS.s(KA,_activeRef);
+  renderToday();
 }
 
 let focusStepIdx=0;
@@ -630,7 +666,7 @@ function renderExFull(ex,rir){
   return '<div class="fc-ex">'
     +'<div class="fc-nm iz-dsp">'+ex.name+ytIcon(ex)+'</div>'
     +'<div class="fc-meta">'
-    +'<span class="fc-sr">'+ex.sets+' × '+ex.lo+'–'+ex.hi+'</span>'
+    +'<span class="fc-sr">'+ex.sets+' × '+rng(ex)+'</span>'
     +(t.w!=null&&t.w>0?'<span class="tgt">→ '+t.w+' kg</span>':'')
     +'<span class="cn">'+rir+'</span>'
     +'</div>'
@@ -656,7 +692,7 @@ function renderCoupled(grp,rir){
     html+='<div class="cpl-h" style="--exc:'+EXCOLORS[ei]+'">'
       +'<div class="cpl-h-top"><span class="cpl-dot"></span><span class="fc-nm iz-dsp cpl-nm">'+ex.name+'</span>'+ytIcon(ex)+'</div>'
       +'<div class="cpl-meta">'
-      +'<span class="fc-sr">'+ex.sets+'\u00d7'+ex.lo+'\u2013'+ex.hi+'</span>'
+      +'<span class="fc-sr">'+ex.sets+'\u00d7'+rng(ex)+'</span>'
       +(t.w!=null&&t.w>0?'<span class="tgt">\u2192 '+t.w+' kg</span>':'')
       +'<span class="cn">'+(last?'ult. '+fmtLast(last.sets):'-')+'</span>'
       +'<button class="set-add cpl-add" onclick="addSet(\''+ex.id+'\')">+ serie</button>'
@@ -686,7 +722,7 @@ function renderFocus(){
   if(!cur)return;
   const grp=cur.steps[focusStepIdx];
   document.getElementById('fc-step').textContent=cur.tpl.name+' · '+(focusStepIdx+1)+'/'+cur.steps.length;
-  const rir=cur.info.phase.rir;
+  const rir=cur.info.rir;
   const html=(grp.length>1)?renderCoupled(grp,rir):renderExFull(cur.ex[grp[0]],rir);
   document.getElementById('fc-body').innerHTML=html;
   try{
@@ -817,7 +853,7 @@ function saveEditSession(){
 function renderProgram(){
   const info=infoFor(cfg.done);
   let html='<div class="sec"><div class="sec-h">programma</div>'
-    +'<div class="pg-info">Ciclo a sedute, 4 template che ruotano: Lower A \u2192 Upper A \u2192 Lower B \u2192 Upper B. Squat (Lower A) e stacco (Lower B) sono settimanali fissi con <b>pendolo</b>: a rotazioni alterne uno \u00e8 di spinta (progressione piena) e l\u2019altro di tecnica (\u221210%, 3 serie), poi si scambiano. Fasi 2/2/2/1 rotazioni con <b>range reali</b> sulle 4 alzate principali: accumulo base 6\u20138 \u2192 accumulo+ 5\u20137 \u2192 intensificazione 4\u20136 \u2192 deload. Tra le fasi il peso resta e il range scende; dopo il deload si riparte a 6\u20138 con \u22127%. Doppia progressione con peso obiettivo proposto.<br><br><b>Fuori dalla palestra.</b> Cardio: bici casa\u2013lavoro tutti i giorni, 20\u201325 min a tratta, ritmo <b>facile</b> (respiro da conversazione; in salita rapporto agile): \u00e8 la base aerobica, ~5 h/settimana. Facoltativo 1\u00d7/settimana, in un giorno senza pesi: un ritorno intenso con 3\u20134 ripetute in salita. Non spingere al limite nei tragitti quotidiani.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b> \u00b7 '+info.phase.name+' (rot. '+info.rotInMacro+'/7).</div>';
+    +'<div class="pg-info">Ciclo a sedute, 4 template che ruotano: Lower A \u2192 Upper A \u2192 Lower B \u2192 Upper B. Squat (Lower A) e stacco (Lower B) sono settimanali fissi con <b>pendolo</b>: a rotazioni alterne uno \u00e8 di spinta (progressione piena) e l\u2019altro di tecnica (\u221210%, 3 serie), poi si scambiano. Fasi 2/2/2/1 rotazioni con <b>range reali</b> sulle 4 alzate principali: accumulo base 6\u20138 \u2192 accumulo+ 5\u20137 \u2192 intensificazione 4\u20136 \u2192 deload. Nel deload la modalit\u00e0 si sceglie alla prima seduta e vale per tutta la rotazione: <b>A</b> (predefinita) 85% del carico, met\u00e0 delle serie, ripetizioni al minimo del range, recupero max 120 s; <b>B</b> 60% del carico, 2 serie, recupero max 90 s. Tra le fasi il peso resta e il range scende; dopo il deload si riparte a 6\u20138 con \u22127%. Doppia progressione con peso obiettivo proposto.<br><br><b>Fuori dalla palestra.</b> Cardio: bici casa\u2013lavoro tutti i giorni, 20\u201325 min a tratta, ritmo <b>facile</b> (respiro da conversazione; in salita rapporto agile): \u00e8 la base aerobica, ~5 h/settimana. Facoltativo 1\u00d7/settimana, in un giorno senza pesi: un ritorno intenso con 3\u20134 ripetute in salita. Non spingere al limite nei tragitti quotidiani.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b> \u00b7 '+info.phase.name+' (rot. '+info.rotInMacro+'/7).</div>';
   ['lowerA','upperA','lowerB','upperB'].forEach(k=>{
     const t=TEMPLATES[k];
     html+='<div class="pg"><div class="pg-nm">'+t.name+'<span>'+t.focus+'</span></div>';
