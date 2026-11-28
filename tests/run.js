@@ -2,7 +2,8 @@
 'use strict';
 const tests = [].concat(
   require('./test_training_mobile'),
-  require('./test_training_mobile_s')
+  require('./test_training_mobile_s'),
+  require('./test_pwa')
 );
 
 let passed = 0;

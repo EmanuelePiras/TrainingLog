@@ -4,6 +4,7 @@ Repository pubblico con due app web per registrare gli allenamenti. Ogni app è 
 
 ## File
 - training_mobile.html: app principale a quattro schede (Lower A, Upper A, Lower B, Upper B).
+- sw.js, manifest_mobile.webmanifest, manifest_mobile_s.webmanifest, icons/: file per l'installazione e l'uso offline delle due app.
 - training_mobile_s.html: app compagna a due schede (Upper, Lower), pensata per principianti, con allenamento in palestra con macchine e manubri.
 - I due file hanno codice in gran parte simile ma indipendente. Una modifica valida per entrambe va applicata in entrambi i file, adattandola alle differenze.
 
@@ -31,18 +32,19 @@ Non inserire mai nei file, nei commit o nei messaggi: chiavi API, token, passwor
 - Allenamento in palestra con macchine e manubri. Nessun esercizio con bilanciere.
 - Rotazione a sedute di due schede: Upper, Lower (4 sedute a settimana, riposo libero). Nessuna fase, blocco, deload o RIR numerico. Indicazione di intensità: fermarsi 1-2 ripetizioni prima del cedimento. Settimana leggera facoltativa ogni 8-10 settimane, solo come indicazione testuale.
 - Upper, in ordine: Chest press (3x8-12, 90 s), Lat machine alla barra (3x8-12, 90 s), Shoulder press (3x8-12, 90 s), Rematore a un braccio con manubrio (3x8-12 per lato, 90 s dopo i due lati), Reverse fly su panca inclinata + Alzate laterali con manubri (superset, 3x8-12, 60 s dopo la coppia), Curl con manubri + Estensione tricipiti con manubrio sopra la testa (superset, 3x8-12, 60 s dopo la coppia).
-- Lower, in ordine: Leg press (3x8-12, 90 s), Stacco rumeno con manubri (3x8-12, 90 s), Bulgarian split squat con manubri (3x8-12 per lato, 90 s dopo i due lati), Hip thrust con manubrio (3x8-12, 90 s), Calf raise in piedi con manubri (3x8-12, 60 s), Crunch su fit ball (2x10-12, 60 s).
-- Range 8-12 per tutti gli esercizi, crunch 10-12. Tetto di 12 ripetizioni.
+- Lower, in ordine: Leg press (3x8-12, 90 s), Stacco rumeno con manubri (3x8-12, 90 s), Bulgarian split squat con manubri (3x8-12 per lato, 90 s dopo i due lati), Hip thrust con manubrio (3x8-12, 90 s), Calf raise in piedi con manubri (3x8-12, 60 s), Crunch a terra + Reverse crunch su panca (superset, 2x10-12, 60 s dopo la coppia).
+- Range 8-12 per tutti gli esercizi, addominali 10-12. Tetto di 12 ripetizioni.
 - Recuperi massimi di 90 secondi per tutti gli esercizi.
 - Passo di carico per singolo esercizio (campo step), non per tipo di attrezzo: leg press 10 kg (min 10, max 200); chest press e lat machine 5 kg (min 5, max 90); shoulder press 5 kg (min 5, max 80); esercizi con manubri 2,5 kg.
 - Doppia progressione: il riferimento è il peso della serie 1 dell'ultima seduta. Si sale quando la serie 1 raggiunge il top del range e tutte le altre serie restano almeno al minimo; altrimenti stesso peso. Alla prima esecuzione nessun peso proposto.
 - Peso successivo: il primo multiplo del passo dell'esercizio superiore al peso attuale (alzate laterali 6 -> 7,5 -> 10; leg press 60 -> 70). Sulle macchine il peso proposto resta tra minimo e massimo: con il top chiuso al massimo il peso resta al massimo, con motivazione esplicita.
-- Corpo libero (crunch): si progredisce a ripetizioni e poi di variante. L'app non deve mai suggerire un aumento di kg.
-- Due coppie in superset (reverse fly + alzate laterali, curl + estensione tricipiti), adiacenti e con sup diverso, recupero solo dopo il secondo esercizio della coppia.
+- Corpo libero (crunch a terra, reverse crunch): si progredisce a ripetizioni e poi di variante. L'app non deve mai suggerire un aumento di kg.
+- Tre coppie in superset (reverse fly + alzate laterali, curl + estensione tricipiti, crunch a terra + reverse crunch), adiacenti e con sup diverso, recupero solo dopo il secondo esercizio della coppia.
 - Negli esercizi con manubri la nota tecnica chiede di usare sempre lo stesso tipo di manubrio, fisso o componibile, per quell'esercizio.
-- Il core è "Crunch su fit ball" (non il plank, che è a tempo e non registrabile a ripetizioni).
+- Addominali: crunch a terra e reverse crunch su panca. Niente fit ball. Niente plank (è a tempo e non registrabile a ripetizioni).
 
 ## Comportamento dell'interfaccia (entrambe le app)
+- Installabili e utilizzabili offline: ogni app ha il suo manifest (manifest_mobile.webmanifest, manifest_mobile_s.webmanifest) e le sue icone in icons/. Un solo service worker, sw.js, condiviso: pagine e file dell'app prima dalla rete (con timeout di 4 s) e poi dalla cache, font Google prima dalla cache, nessuna cache per JSONBin e per le richieste non GET. Se si aggiunge un file servito dalle app, va aggiunto all'elenco CORE di sw.js.
 - Schermata seduta con elenco di esercizi e schermata esercizio con registrazione delle serie. Timer di recupero globale, che si sposta sopra la tastiera quando si digita. La vista si centra sulla prima serie non completata, evidenziata.
 - Il peso della serie 1 si propaga alle serie successive non ancora completate. I pesi proposti sono suggerimenti: l'utente può scriverne altri.
 - Durante la seduta non c'è il pulsante per eliminare una serie (solo nella modifica dallo Storico).

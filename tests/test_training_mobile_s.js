@@ -42,7 +42,8 @@ const LOWER = [
   ['lunge', 'Bulgarian split squat con manubri', 3, 8, 12, 90, 'dumbbell'],
   ['hipthrustdb', 'Hip thrust con manubrio', 3, 8, 12, 90, 'dumbbell'],
   ['calf', 'Calf raise in piedi con manubri', 3, 8, 12, 60, 'dumbbell'],
-  ['core', 'Crunch su fit ball', 2, 10, 12, 60, 'bodyweight']
+  ['crunch', 'Crunch a terra', 2, 10, 12, 60, 'bodyweight'],
+  ['revcrunch', 'Reverse crunch su panca', 2, 10, 12, 60, 'bodyweight']
 ];
 // [id, passo, min, max] (null = nessun limite)
 const LOADS = [
@@ -86,7 +87,7 @@ test('recupero massimo di 90 secondi in tutti gli esercizi', () => {
   }));
 });
 
-test('nessun bilanciere, nessun range oltre 12, core crunch su fit ball', () => {
+test('nessun bilanciere, nessun range oltre 12, addominali senza fit ball', () => {
   const a = app(0);
   ['upper', 'lower'].forEach(k => a.json('TEMPLATES.' + k + '.ex()').forEach(e => {
     assert.notStrictEqual(e.equip, 'barbell', e.id + ' con bilanciere');
@@ -94,8 +95,17 @@ test('nessun bilanciere, nessun range oltre 12, core crunch su fit ball', () => 
     assert.ok(e.hi <= 12, e.id + ' hi ' + e.hi);
   }));
   const core = a.json('TEMPLATES.lower.ex().filter(e=>e.abs)');
-  assert.strictEqual(core.length, 1);
-  assert.strictEqual(core[0].name, 'Crunch su fit ball');
+  assert.deepStrictEqual(core.map(e => e.name), ['Crunch a terra', 'Reverse crunch su panca']);
+  core.forEach(e => {
+    assert.ok(!/fit ?ball/i.test(e.name + ' ' + e.note + ' ' + e.yt), e.id + ' con fit ball');
+    assert.strictEqual(e.equip, 'bodyweight', e.id + ' a corpo libero');
+  });
+  const ex = a.json('TEMPLATES.lower.ex()');
+  const i = ex.findIndex(e => e.id === 'crunch');
+  assert.strictEqual(i, ex.length - 2, 'crunch penultimo');
+  assert.strictEqual(ex[i + 1].id, 'revcrunch');
+  assert.ok(ex[i].sup && ex[i].sup === ex[i + 1].sup && ex[i].suptype === 'superset', 'superset addominali');
+  assert.ok(!['upper', 'lower'].some(k => a.json('TEMPLATES.' + k + '.ex()').some(e => e.id !== 'crunch' && e.id !== 'revcrunch' && e.sup === ex[i].sup)), 'sup distinto');
 });
 
 test('passi e limiti di carico per esercizio', () => {
@@ -153,11 +163,22 @@ test('prima esecuzione: nessun peso proposto', () => {
   ['chestpress', 'lateral'].forEach(id => assert.strictEqual(target(a, UP, id).w, null, id));
 });
 
-test('crunch al top: nessun aumento di kg, variante piu\' difficile', () => {
-  const a = app(LO, [S(0, 'lower', [E('core', [[0, 12], [0, 12]])])]);
-  const t = target(a, LO, 'core');
-  assert.ok(!(t.w > 0), 'peso proposto ' + t.w);
-  assert.ok(/variante pi[uù] difficile/.test(t.reason), 'motivazione: ' + t.reason);
+test('addominali al top: nessun aumento di kg, variante piu\' difficile', () => {
+  ['crunch', 'revcrunch'].forEach(id => {
+    const a = app(LO, [S(0, 'lower', [E(id, [[0, 12], [0, 12]])])]);
+    const t = target(a, LO, id);
+    assert.ok(!(t.w > 0), id + ' peso proposto ' + t.w);
+    assert.ok(/variante pi[uù] difficile/.test(t.reason), id + ' motivazione: ' + t.reason);
+  });
+});
+
+test('timer: superset addominali, recupero solo dopo il reverse crunch', () => {
+  const a = app(LO);
+  focusOn(a, 'crunch');
+  a.ev('toggleDone("crunch",0,60)');
+  assert.ok(!timer(a).run, 'nessun recupero dopo il crunch');
+  a.ev('toggleDone("revcrunch",0,60)');
+  assert.ok(timer(a).run, 'recupero dopo il reverse crunch');
 });
 
 test('due coppie di superset adiacenti con sup distinti', () => {
@@ -255,10 +276,10 @@ test('nessuna conferma per peso uguale, prima volta, corpo libero, spunta tolta'
   a.ev('updateSet("latpulldown",0,"w","30")');
   a.ev('toggleDone("latpulldown",0,90)'); // prima esecuzione
   assert.strictEqual(a.calls.confirm.length, 0);
-  a = app(LO, [S(0, 'lower', [E('core', [[0, 12], [0, 12]])])]);
-  focusOn(a, 'core');
-  a.ev('updateSet("core",0,"w","5")');
-  a.ev('toggleDone("core",0,60)'); // corpo libero
+  a = app(LO, [S(0, 'lower', [E('crunch', [[0, 12], [0, 12]])])]);
+  focusOn(a, 'crunch');
+  a.ev('updateSet("crunch",0,"w","5")');
+  a.ev('toggleDone("crunch",0,60)'); // corpo libero
   assert.strictEqual(a.calls.confirm.length, 0);
 });
 

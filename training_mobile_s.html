@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#141216">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest_mobile_s.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon_mobile_s_192.png">
+<link rel="apple-touch-icon" href="icons/icon_mobile_s_192.png">
 <title>Training</title>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -342,7 +345,8 @@ const TEMPLATES={
       {id:'lunge',yt:'bulgarian split squat',name:'Bulgarian split squat con manubri',sets:3,lo:8,hi:12,rest:90,equip:'dumbbell',step:2.5,perSide:true,note:'Piede posteriore sulla panca, manubri ai lati, ginocchio anteriore in linea con il piede. Una serie per lato: il recupero parte dopo aver completato i due lati. '+SAME_DB},
       {id:'hipthrustdb',yt:'dumbbell hip thrust',name:'Hip thrust con manubrio',sets:3,lo:8,hi:12,rest:90,equip:'dumbbell',step:2.5,note:'Schiena appoggiata alla panca, manubrio sui fianchi tenuto con le mani. Spingi con i glutei fino ad allineare busto e cosce, pausa di 1s in alto, niente iperestensione lombare. '+SAME_DB},
       {id:'calf',yt:'standing calf raise dumbbell',name:'Calf raise in piedi con manubri',sets:3,lo:8,hi:12,rest:60,equip:'dumbbell',step:2.5,note:'Manubri ai lati, avampiedi su un rialzo. Sali sulle punte con movimento completo e pausa di 1s in basso. '+SAME_DB},
-      {id:'core',yt:'stability ball crunch',name:'Crunch su fit ball',sets:2,lo:10,hi:12,rest:60,equip:'bodyweight',abs:true,note:'Schiena appoggiata sulla fit ball, movimento ampio: scendi in allungamento e sali arrotondando la colonna. Espira in contrazione, niente strappi al collo. Chiuso il top, passa a una variante più difficile (braccia tese sopra la testa, pausa in alto).'}
+      {id:'crunch',yt:'crunch',name:'Crunch a terra',sets:2,lo:10,hi:12,rest:60,equip:'bodyweight',abs:true,sup:'C1',suptype:'superset',note:'Su tappetino, ginocchia piegate e piedi a terra, mani alle tempie. Sali arrotondando la parte alta della schiena fino a staccare le scapole, espira in contrazione e scendi lenta. Niente strappi al collo. Superset con il reverse crunch. Chiuso il top, passa a una variante pi\u00f9 difficile (braccia tese sopra la testa, pausa di 2 s in alto).'},
+      {id:'revcrunch',yt:'reverse crunch bench',name:'Reverse crunch su panca',sets:2,lo:10,hi:12,rest:60,equip:'bodyweight',abs:true,sup:'C1',suptype:'superset',note:'Sdraiata sulla panca piana, mani dietro la testa ad afferrare la panca, ginocchia piegate a 90\u00b0. Porta le ginocchia verso il petto staccando il bacino dalla panca, senza slancio, e scendi controllata senza appoggiare i piedi. Superset con il crunch: recupero dopo la coppia. Chiuso il top, passa a una variante pi\u00f9 difficile (gambe pi\u00f9 distese, discesa in 3 s).'}
     ]}
 };
 
@@ -767,7 +771,7 @@ function saveEditSession(){
 function renderProgram(){
   const info=infoFor(cfg.done);
   let html='<div class="sec"><div class="sec-h">programma</div>'
-    +'<div class="pg-info">Allenamento in <b>palestra</b> con macchine e manubri. Ciclo a sedute, 2 schede che ruotano: Upper \u2192 Lower \u2192 Upper \u2192 Lower. 4 sedute a settimana, riposo libero. Niente blocchi n\u00e9 fasi: <b>doppia progressione</b> pura.<br><br>Range 8\u201312 (crunch 10\u201312). Si sale di carico quando la serie 1 arriva al top delle ripetizioni e tutte le altre serie restano almeno al minimo del range. Il nuovo peso \u00e8 il primo multiplo del <b>passo dell\u2019esercizio</b> superiore al peso attuale: leg press 10 kg, altre macchine 5 kg, manubri 2,5 kg (per esempio alzate laterali 6 \u2192 7,5 \u2192 10). Sulle macchine il peso proposto non supera il massimo del pacco pesi. Il crunch su fit ball \u00e8 a corpo libero: si progredisce a ripetizioni e poi di <b>variante</b>, mai di kg.<br><br>Due coppie in <b>superset</b>: reverse fly e alzate laterali, curl ed estensione tricipiti. Una serie dell\u2019uno subito seguita da una dell\u2019altro, recupero dopo la coppia. Nel rematore e nel bulgarian split squat il recupero parte dopo aver completato i due lati.<br><br>Per ogni esercizio con manubri usa sempre lo <b>stesso tipo di manubrio</b>, fisso o componibile: i pesi reali possono differire.<br><br>Intensit\u00e0: <b>fermati 1\u20132 ripetizioni prima del cedimento</b>. Ogni 8\u201310 settimane, se senti stanchezza accumulata, concediti una settimana leggera: stessi esercizi, met\u00e0 serie, \u221230% di carico.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b>.</div>';
+    +'<div class="pg-info">Allenamento in <b>palestra</b> con macchine e manubri. Ciclo a sedute, 2 schede che ruotano: Upper \u2192 Lower \u2192 Upper \u2192 Lower. 4 sedute a settimana, riposo libero. Niente blocchi n\u00e9 fasi: <b>doppia progressione</b> pura.<br><br>Range 8\u201312 (addominali 10\u201312). Si sale di carico quando la serie 1 arriva al top delle ripetizioni e tutte le altre serie restano almeno al minimo del range. Il nuovo peso \u00e8 il primo multiplo del <b>passo dell\u2019esercizio</b> superiore al peso attuale: leg press 10 kg, altre macchine 5 kg, manubri 2,5 kg (per esempio alzate laterali 6 \u2192 7,5 \u2192 10). Sulle macchine il peso proposto non supera il massimo del pacco pesi. Gli esercizi per gli addominali sono a corpo libero: si progredisce a ripetizioni e poi di <b>variante</b>, mai di kg.<br><br>Tre coppie in <b>superset</b>: reverse fly e alzate laterali, curl ed estensione tricipiti, crunch a terra e reverse crunch su panca. Una serie dell\u2019uno subito seguita da una dell\u2019altro, recupero dopo la coppia. Nel rematore e nel bulgarian split squat il recupero parte dopo aver completato i due lati.<br><br>Per ogni esercizio con manubri usa sempre lo <b>stesso tipo di manubrio</b>, fisso o componibile: i pesi reali possono differire.<br><br>Intensit\u00e0: <b>fermati 1\u20132 ripetizioni prima del cedimento</b>. Ogni 8\u201310 settimane, se senti stanchezza accumulata, concediti una settimana leggera: stessi esercizi, met\u00e0 serie, \u221230% di carico.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b>.</div>';
   ['upper','lower'].forEach(k=>{
     const t=TEMPLATES[k];
     html+='<div class="pg"><div class="pg-nm">'+t.name+'<span>'+t.focus+'</span></div>';
@@ -873,6 +877,7 @@ if(window.visualViewport){
     vv.addEventListener('resize',fix);vv.addEventListener('scroll',fix);})();
 }
 function init(){
+  if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(function(){});}catch(e){}}
   applyTheme((cfg&&cfg.theme)?cfg.theme:'light');
   if(cfg&&!cfg.ytChannel){cfg.ytChannel='Meg Squats';saveCfg();}
   if(!cfg){

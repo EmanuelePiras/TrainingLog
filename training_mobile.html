@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#141216">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest_mobile.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon_mobile_192.png">
+<link rel="apple-touch-icon" href="icons/icon_mobile_192.png">
 <title>Training Log</title>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -959,6 +962,7 @@ if(window.visualViewport){
     vv.addEventListener('resize',fix);vv.addEventListener('scroll',fix);})();
 }
 function init(){
+  if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(function(){});}catch(e){}}
   applyTheme((cfg&&cfg.theme)?cfg.theme:'light');
   if(cfg&&!cfg.ytChannel){cfg.ytChannel='Jeff Nippard';saveCfg();}
   if(!cfg){
