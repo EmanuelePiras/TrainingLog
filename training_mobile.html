@@ -311,7 +311,8 @@ button{cursor:pointer;background:none;border:none}
     <div class="ss-pos" id="ss-pos"></div>
     <div class="ss-f"><label>YouTube · canale di riferimento</label><input id="ytc" placeholder="Jeff Nippard" autocomplete="off" onchange="if(cfg){cfg.ytChannel=this.value.trim();saveCfg();}"></div>
     <button class="btn danger" style="width:100%;margin-bottom:9px" onclick="undoLast()">Annulla ultima seduta</button>
-    <button class="btn" id="ret-inj" style="width:100%" onclick="startInjuryReturn()">Rientro per fastidio o infortunio</button>
+    <button class="btn" id="ret-inj" style="width:100%" onclick="startInjuryReturn()">Ripresa protetta</button>
+    <div class="ss-msg" style="color:var(--dim)">Dopo un infortunio: carichi ridotti, squat, stacco e RDL ripartono dal 50%</div>
     <div class="ss-msg" id="ret-inj-msg"></div>
     <div class="divider"></div>
     <div class="ss-f"><label>JSONBin · API Key</label><input id="sk" placeholder="$2a$10$..." autocomplete="off"></div>
@@ -457,6 +458,9 @@ function buildSession(done){
 }
 // Percentuale (0-1) dell'esercizio nella scala, null se non e' in scala.
 function ladPct(id){return(cfg&&cfg.lad&&cfg.lad.pct&&cfg.lad.pct[id])?cfg.lad.pct[id]/100:null;}
+// Tipo 'fastidio' (valore interno): nei testi si chiama "Ripresa protetta".
+function isProt(r){return !!r&&r.kind==='fastidio';}
+function retName(r){return isProt(r)?'Ripresa protetta':'Rientro';}
 function retTotal(r){return RET[r.lv][r.kind].length*4;}
 // Seduta di rientro: cfg.done resta fermo, la scheda avanza con le sedute di rientro completate.
 function buildReturn(r){
@@ -490,7 +494,8 @@ function buildSteps(ex){
   return steps;
 }
 
-function entries(id){const out=[];SESS().forEach(s=>(s.entries||[]).forEach(e=>{if(e.id===id)out.push({date:s.date,sets:e.sets,phase:s.phase||'',tech:!!e.tech,ret:e.ret||(s.phase==='Rientro'?1:null)})}));return out;}
+function entries(id){const out=[];SESS().forEach(s=>(s.entries||[]).forEach(e=>{if(e.id===id)out.push({date:s.date,sets:e.sets,phase:s.phase||'',tech:!!e.tech,ret:e.ret||(s.phase==='Rientro'?1:null),
+  prot:!!s.prev&&(s.prev.ret?isProt(s.prev.ret):!!s.prev.lad)})}));return out;}
 function lastOf(id){const a=entries(id);return a.length?a[a.length-1]:null;}
 function maxOf(id){let m=0,md=null;entries(id).forEach(e=>e.sets.forEach(s=>{if(s.w>m){m=s.w;md=e.date;}}));return m?{w:m,date:md}:null;}
 function topW(sets){return sets.reduce((m,s)=>Math.max(m,s.w||0),0);}
@@ -504,19 +509,19 @@ function targetFor(ex,info){
   const hist=all.filter(h=>!noRef(h));
   if(hist.length<all.length&&!hist.some(h=>h.phase!=='Deload')){
     const lh=all.filter(noRef).pop(),lw=s1(lh);
-    return{w:lw||(ex.equip==='bodyweight'?0:null),reps:ex.lo,reason:'solo sedute di '+(lh.ret?'rientro':'tecnica')+': ultimo peso usato'};
+    return{w:lw||(ex.equip==='bodyweight'?0:null),reps:ex.lo,reason:'solo sedute di '+(lh.ret?(lh.prot?'ripresa protetta':'rientro'):'tecnica')+': ultimo peso usato'};
   }
   let full=null;for(let i=hist.length-1;i>=0;i--){const h=hist[i];if(h.phase!=='Deload'&&!h.tech){full=h;break;}}
   let base=null;for(let i=hist.length-1;i>=0;i--){const h=hist[i];if(h.phase==='Deload')continue;if(!h.tech||!full||s1(h)>=s1(full)){base=h;break;}}
   if(!base)base=hist[hist.length-1];
   const bw=s1(base);
   const pctW=p=>bw?roundLoad(bw*p,ex.equip):(ex.equip==='bodyweight'?0:null);
-  if(ex.pct)return{w:pctW(ex.pct),reps:ex.lo,reason:(ex.lad===ex.pct?'scala ':(info.ret?'rientro ':'scarico '))+pc(ex.pct)+' · '+ex.lo+' rip.'};
+  if(ex.pct)return{w:pctW(ex.pct),reps:ex.lo,reason:(ex.lad===ex.pct?'scala ':(info.ret?retName(info.ret).toLowerCase()+' ':'scarico '))+pc(ex.pct)+' · '+ex.lo+' rip.'};
   if(info.phase.deload){const dm=DELOAD[info.deloadMode||'A'];return{w:bw?roundLoad(bw*dm.pct,ex.equip):null,reps:ex.lo,reason:dm.label+(info.deloadMode==='B'?'':' · '+ex.lo+' rip.')};}
-  const after=all.slice(all.indexOf(base)+1).filter(h=>h.ret).map(h=>h.ret);
+  const after=all.slice(all.indexOf(base)+1).filter(h=>h.ret);
   if(after.length){
-    const mr=Math.min.apply(null,after);
-    return{w:pctW(mr*(ex.tech?0.9:1)),reps:ex.lo,reason:'ripresa dopo rientro, '+pc(mr)+(ex.tech?' · tecnica −10%':'')};
+    const mr=Math.min.apply(null,after.map(h=>h.ret));
+    return{w:pctW(mr*(ex.tech?0.9:1)),reps:ex.lo,reason:(after.some(h=>h.prot)?'dopo ripresa protetta, ':'ripresa dopo rientro, ')+pc(mr)+(ex.tech?' · tecnica −10%':'')};
   }
   if(ex.tech)return{w:bw?roundLoad(bw*0.9,ex.equip):null,reps:ex.lo,reason:'tecnica −10% · '+ex.sets+' serie'};
   if(ex.main&&base.phase==='Intensificazione'&&info.phase.name==='Accumulo base'&&bw>0)
@@ -651,11 +656,11 @@ function renderToday(){
   document.getElementById('tb-title').textContent=cur.tpl.name;
   const info=cur.info,ph=info.phase;
   let html='<div class="t-hdr">'
-    +'<div class="t-over">// seduta '+(cfg.ret?'di rientro '+(cfg.ret.n+1)+'/'+retTotal(cfg.ret):cfg.done+1)+'</div>'
+    +'<div class="t-over">// seduta '+(cfg.ret?(isProt(cfg.ret)?'di ripresa ':'di rientro ')+(cfg.ret.n+1)+'/'+retTotal(cfg.ret):cfg.done+1)+'</div>'
     +'<div class="t-name iz-dsp">'+cur.tpl.name+'</div>'
     +'<div class="t-focus">'+cur.tpl.focus+'</div>'
     +'<div class="t-chips">'
-    +'<span class="ck"><span class="sq"></span>'+ph.name+'</span>'
+    +'<span class="ck"><span class="sq"></span>'+(info.ret?retName(info.ret):ph.name)+'</span>'
     +(info.ret?'<span class="cn">rot. '+info.ret.rot+'/'+info.ret.rots+'</span><span class="cn">'+pc(info.ret.pct)+'</span>'
     :'<span class="'+(ph.deload?'cd':'cn')+'">rot. '+info.rotInMacro+'/7</span>'
     +'<span class="cn">'+info.rir+'</span>')
@@ -724,11 +729,11 @@ function retBox(){
   const p=retProposal();if(!p)return '';
   const lv=p.again?p.lv:(retSel||p.lv),kind=p.again?cfg.ret.kind:'pausa';
   let h='<div class="ret-box"><b>'+p.days+' giorni dall\u2019ultima seduta.</b><br>'
-    +(p.again?'Nuova assenza durante il rientro: puoi ripartire da capo con il livello L'+lv+'.':'Rientro graduale proposto: <b>L'+p.lv+'</b> ('+RET[p.lv].days+').')
+    +(p.again?'Nuova assenza durante '+(isProt(cfg.ret)?'la ripresa protetta':'il rientro')+': puoi ripartire da capo con il livello L'+lv+'.':'Rientro graduale proposto: <b>L'+p.lv+'</b> ('+RET[p.lv].days+').')
     +'<br>'+(p.again?'':'L'+lv+': ')+retDesc(lv,kind);
   if(!p.again)h+='<div class="ss-row">'+[1,2,3,4].map(l=>'<button class="btn'+(l===lv?' acc':'')+'" onclick="pickRetLevel('+l+')">L'+l+'</button>').join('')+'</div>';
   return h+'<div class="ss-row"><button class="btn acc" onclick="acceptReturn()">'+(p.again?'Riparti da capo':'Avvia rientro')+'</button>'
-    +'<button class="btn" onclick="declineReturn()">'+(p.again?'Prosegui il rientro':'Riprendi a carico pieno')+'</button></div></div>';
+    +'<button class="btn" onclick="declineReturn()">'+(p.again?(isProt(cfg.ret)?'Prosegui la ripresa protetta':'Prosegui il rientro'):'Riprendi a carico pieno')+'</button></div></div>';
 }
 function pickRetLevel(l){if(!RET[l])return;retSel=l;renderToday();}
 function acceptReturn(){
@@ -757,7 +762,7 @@ function injuryLevel(){return Math.max(levelFor(daysBetween(lastSessDate(),today
 function startInjuryReturn(){
   if(!SESS().length||deloadStarted())return;
   const lv=injuryLevel();
-  if(!confirm('Avviare il rientro per fastidio o infortunio? Livello L'+lv+': '+retDesc(lv,'fastidio')+' Squat, stacco e RDL ripartono dal 50%.'))return;
+  if(!confirm('Avviare la ripresa protetta? Livello L'+lv+': '+retDesc(lv,'fastidio')+' Squat, stacco e RDL ripartono dal 50%.'))return;
   startReturn(lv,'fastidio');closeSettings();showView('today');
 }
 function setOrDel(k,v){if(v==null)delete cfg[k];else cfg[k]=v;}
@@ -768,16 +773,16 @@ function restoreBeforeReturn(){
 }
 function retControls(){
   if(!cfg.ret||deloadStarted())return '';
-  return '<div class="dl-pick"><div class="ss-row"><button class="btn" onclick="'+(cfg.ret.n?'endReturn()">Termina rientro':'cancelReturn()">Annulla rientro')+'</button></div></div>';
+  return '<div class="dl-pick"><div class="ss-row"><button class="btn" onclick="'+(cfg.ret.n?'endReturn()">Termina ':'cancelReturn()">Annulla ')+(isProt(cfg.ret)?'ripresa':'rientro')+'</button></div></div>';
 }
 function cancelReturn(){
   if(!cfg.ret||cfg.ret.n||deloadStarted())return;
-  if(!confirm('Annullare il rientro e tornare alla posizione precedente del ciclo?'))return;
+  if(!confirm('Annullare '+(isProt(cfg.ret)?'la ripresa protetta':'il rientro')+' e tornare alla posizione precedente del ciclo?'))return;
   restoreBeforeReturn();saveCfg();resetDraft();renderToday();
 }
 function endReturn(){
   if(!cfg.ret||!cfg.ret.n||deloadStarted())return;
-  if(!confirm('Terminare il rientro e riprendere il ciclo normale?'))return;
+  if(!confirm('Terminare '+(isProt(cfg.ret)?'la ripresa protetta':'il rientro')+' e riprendere il ciclo normale?'))return;
   delete cfg.ret;saveCfg();resetDraft();renderToday();
 }
 // Domanda del giorno dopo sugli esercizi in scala, salvata in cfg.ask finche' non c'e' risposta.
@@ -981,7 +986,7 @@ function renderHistory(){
     let ex='';
     (s.entries||[]).forEach(e=>{ex+='<div class="hblk-ex"><span>'+e.name+'</span><span>'+fmtLast(e.sets)+'</span></div>';});
     if(!ex)ex='<div class="hblk-ex"><span style="color:var(--dimmer)">nessuna serie</span><span></span></div>';
-    html+='<div class="hblk" onclick="openEditSession('+pos+')"><div class="hblk-top"><div class="hblk-nm">'+s.name+(s.phase==='Rientro'?'<span class="ret-tag">Rientro</span>':'')+'</div><div class="hblk-dt">'+fmtIT(s.date)+' <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-1px;opacity:.65"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg></div></div>'+ex+'</div>';
+    html+='<div class="hblk" onclick="openEditSession('+pos+')"><div class="hblk-top"><div class="hblk-nm">'+s.name+(s.phase==='Rientro'?'<span class="ret-tag">'+retName(s.prev&&s.prev.ret)+'</span>':'')+'</div><div class="hblk-dt">'+fmtIT(s.date)+' <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-1px;opacity:.65"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg></div></div>'+ex+'</div>';
   });
   html+='</div>';
   document.getElementById('v-history').innerHTML=html;
@@ -1043,13 +1048,13 @@ function saveEditSession(){
 // Posizione nel ciclo, o nel rientro se in corso.
 function posText(){
   const r=cfg.ret;
-  if(r){const i=buildReturn(r).info;return 'Rientro L'+r.lv+' ('+r.kind+') \u00b7 rotazione '+i.ret.rot+'/'+i.ret.rots+' \u00b7 '+pc(i.ret.pct);}
+  if(r){const i=buildReturn(r).info;return retName(r)+' L'+r.lv+' \u00b7 rotazione '+i.ret.rot+'/'+i.ret.rots+' \u00b7 '+pc(i.ret.pct);}
   const i=infoFor(cfg.done);return i.phase.name+' \u00b7 rotazione '+i.rotInMacro+'/7';
 }
 function renderProgram(){
   const info=buildCurrent().info;
   let html='<div class="sec"><div class="sec-h">programma</div>'
-    +'<div class="pg-info">Ciclo a sedute, 4 template che ruotano: Lower A \u2192 Upper A \u2192 Lower B \u2192 Upper B. Squat (Lower A) e stacco (Lower B) sono settimanali fissi con <b>pendolo</b>: a rotazioni alterne uno \u00e8 di spinta (progressione piena) e l\u2019altro di tecnica (\u221210%, 3 serie), poi si scambiano. Nella seduta di tecnica si alleggerisce anche il contorno che carica la zona lombare: RDL con lo squat, Bulgarian split squat con lo stacco (\u221210%, 2 serie). Fasi 2/2/2/1 rotazioni con <b>range reali</b> sulle 4 alzate principali: accumulo base 6\u20138 \u2192 accumulo+ 5\u20137 \u2192 intensificazione 4\u20136 \u2192 deload. Nel deload la modalit\u00e0 si sceglie alla prima seduta e vale per tutta la rotazione: <b>A</b> (predefinita) 85% del carico, met\u00e0 delle serie, ripetizioni al minimo del range, recupero max 120 s; <b>B</b> 60% del carico, 2 serie, recupero max 90 s. Tra le fasi il peso resta e il range scende; dopo il deload si riparte a 6\u20138 con \u22127%. Doppia progressione con peso obiettivo proposto.<br><br><b>Rientro dopo un\u2019assenza.</b> Da 7 giorni senza sedute l\u2019app propone un rientro graduale, con ripetizioni al minimo del range e ciclo fermo: <b>L1</b> (7-13 giorni) 1 rotazione al 90%, ripresa al 100%; <b>L2</b> (14-27) 1 rotazione all\u201980%, ripresa al 95%; <b>L3</b> (28-55) 2 rotazioni al 70 e 85%, ripresa al 90%; <b>L4</b> (56 o pi\u00f9) 3 rotazioni al 60, 75 e 90%, ripresa all\u201985%. Con L3 e L4, o se si era nel deload, si riparte da un nuovo macrociclo. Per <b>fastidio o infortunio</b> (dalle Impostazioni) le rotazioni sono almeno 2, e squat, stacco e RDL seguono una scala propria dal 50% al 90%: sale di 10 punti solo se il mattino dopo era tutto come prima, e prosegue anche a rientro finito.<br><br><b>Fuori dalla palestra.</b> Cardio: bici casa\u2013lavoro tutti i giorni, 20\u201325 min a tratta, ritmo <b>facile</b> (respiro da conversazione; in salita rapporto agile): \u00e8 la base aerobica, ~5 h/settimana. Facoltativo 1\u00d7/settimana, in un giorno senza pesi: un ritorno intenso con 3\u20134 ripetute in salita. Non spingere al limite nei tragitti quotidiani.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b> \u00b7 '+posText()+'.</div>';
+    +'<div class="pg-info">Ciclo a sedute, 4 template che ruotano: Lower A \u2192 Upper A \u2192 Lower B \u2192 Upper B. Squat (Lower A) e stacco (Lower B) sono settimanali fissi con <b>pendolo</b>: a rotazioni alterne uno \u00e8 di spinta (progressione piena) e l\u2019altro di tecnica (\u221210%, 3 serie), poi si scambiano. Nella seduta di tecnica si alleggerisce anche il contorno che carica la zona lombare: RDL con lo squat, Bulgarian split squat con lo stacco (\u221210%, 2 serie). Fasi 2/2/2/1 rotazioni con <b>range reali</b> sulle 4 alzate principali: accumulo base 6\u20138 \u2192 accumulo+ 5\u20137 \u2192 intensificazione 4\u20136 \u2192 deload. Nel deload la modalit\u00e0 si sceglie alla prima seduta e vale per tutta la rotazione: <b>A</b> (predefinita) 85% del carico, met\u00e0 delle serie, ripetizioni al minimo del range, recupero max 120 s; <b>B</b> 60% del carico, 2 serie, recupero max 90 s. Tra le fasi il peso resta e il range scende; dopo il deload si riparte a 6\u20138 con \u22127%. Doppia progressione con peso obiettivo proposto.<br><br><b>Rientro dopo un\u2019assenza.</b> Da 7 giorni senza sedute l\u2019app propone un rientro graduale, con ripetizioni al minimo del range e ciclo fermo: <b>L1</b> (7-13 giorni) 1 rotazione al 90%, ripresa al 100%; <b>L2</b> (14-27) 1 rotazione all\u201980%, ripresa al 95%; <b>L3</b> (28-55) 2 rotazioni al 70 e 85%, ripresa al 90%; <b>L4</b> (56 o pi\u00f9) 3 rotazioni al 60, 75 e 90%, ripresa all\u201985%. Con L3 e L4, o se si era nel deload, si riparte da un nuovo macrociclo. Con la <b>Ripresa protetta</b> (dalle Impostazioni, dopo un infortunio) le rotazioni sono almeno 2, e squat, stacco e RDL seguono una scala propria dal 50% al 90%: sale di 10 punti solo se il mattino dopo era tutto come prima, e prosegue anche a ripresa finita.<br><br><b>Fuori dalla palestra.</b> Cardio: bici casa\u2013lavoro tutti i giorni, 20\u201325 min a tratta, ritmo <b>facile</b> (respiro da conversazione; in salita rapporto agile): \u00e8 la base aerobica, ~5 h/settimana. Facoltativo 1\u00d7/settimana, in un giorno senza pesi: un ritorno intenso con 3\u20134 ripetute in salita. Non spingere al limite nei tragitti quotidiani.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b> \u00b7 '+posText()+'.</div>';
   ['lowerA','upperA','lowerB','upperB'].forEach(k=>{
     const t=TEMPLATES[k];
     html+='<div class="pg"><div class="pg-nm">'+t.name+'<span>'+t.focus+'</span></div>';
@@ -1075,7 +1080,7 @@ function showView(v){
 
 function openSettings(){
   const info=buildCurrent().info,r=cfg.ret;
-  document.getElementById('ss-pos').innerHTML='Posizione: <b>'+TEMPLATES[info.tplKey].name+'</b><br>'+posText()+' · '+(r?'seduta di rientro '+(r.n+1)+'/'+retTotal(r):'seduta n. '+(cfg.done+1));
+  document.getElementById('ss-pos').innerHTML='Posizione: <b>'+TEMPLATES[info.tplKey].name+'</b><br>'+posText()+' · '+(r?'seduta di '+(isProt(r)?'ripresa ':'rientro ')+(r.n+1)+'/'+retTotal(r):'seduta n. '+(cfg.done+1));
   const none=!SESS().length,started=deloadStarted();
   document.getElementById('ret-inj').disabled=none||started;
   document.getElementById('ret-inj-msg').textContent=none?'disponibile dopo la prima seduta registrata':(started?'non disponibile: la seduta in corso ha serie spuntate':'');

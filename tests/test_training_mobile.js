@@ -990,4 +990,89 @@ test('modifica dallo Storico: contorno aggiunto a una seduta di tecnica ha tech 
   assert.deepStrictEqual([add(4, true), add(0, true), add(4, false)], [true, false, false]);
 });
 
+// ---- Ripresa protetta: nome visibile del rientro con kind 'fastidio' ----
+const views = a => { ['renderToday', 'renderHistory', 'renderProgram', 'openSettings'].forEach(f => a.ev(f + '()')); return ['v-today', 'v-history', 'v-program', 'ss-pos'].map(id => a.el(id).innerHTML).join('\n'); };
+const reasons = a => a.json('cur.ex.map(e=>targetFor(e,cur.info).reason)').join('\n');
+
+test('ripresa protetta: scritte in testata, pulsanti, conferme, posizione, storico e motivazioni', () => {
+  const a = away(2);
+  a.ev('startInjuryReturn()');
+  assert.ok(a.calls.confirm[0].startsWith('Avviare la ripresa protetta? Livello L1: 2 rotazioni') && a.calls.confirm[0].endsWith('Squat, stacco e RDL ripartono dal 50%.'));
+  assert.ok(/<\/span>Ripresa protetta<\/span>/.test(html(a)) && html(a).includes('seduta di ripresa 1/8') && html(a).includes('>Annulla ripresa<'));
+  assert.ok(/^ripresa protetta 90% · /.test(curT(a, 'hack').reason) && /^scala 50%/.test(curT(a, 'squat').reason));
+  assert.ok(!/rientro/i.test(html(a) + reasons(a)));
+  a.ev('openSettings()');
+  assert.ok(a.el('ss-pos').innerHTML.includes('Ripresa protetta L1 · rotazione 1/2') && a.el('ss-pos').innerHTML.includes('seduta di ripresa 1/8'));
+  a.answers.push(false); a.ev('cancelReturn()');
+  assert.strictEqual(a.calls.confirm.pop(), 'Annullare la ripresa protetta e tornare alla posizione precedente del ciclo?');
+  doSession(a);
+  assert.ok(html(a).includes('>Termina ripresa<'));
+  a.answers.push(false); a.ev('endReturn()');
+  assert.strictEqual(a.calls.confirm.pop(), 'Terminare la ripresa protetta e riprendere il ciclo normale?');
+  a.ev('renderHistory()');
+  assert.strictEqual((a.el('v-history').innerHTML.match(/ret-tag">Ripresa protetta</g) || []).length, 1);
+  setDay(a, plus(D0, 12)); a.ev('renderToday()');
+  assert.ok(html(a).includes('Nuova assenza durante la ripresa protetta') && html(a).includes('Prosegui la ripresa protetta') && !/rientro/i.test(html(a)));
+  a.ev('declineReturn()'); a.ev('endReturn()');
+  assert.ok(target(a, 4, 'hack').reason.startsWith('dopo ripresa protetta, 100%'));
+});
+
+test('rientro di tipo pausa: scritte invariate, posizione senza tipo', () => {
+  const a = away(14);
+  a.ev('acceptReturn()');
+  assert.ok(/<\/span>Rientro<\/span>/.test(html(a)) && html(a).includes('seduta di rientro 1/4') && html(a).includes('>Annulla rientro<'));
+  assert.ok(/^rientro 80% · /.test(curT(a, 'hack').reason));
+  a.ev('openSettings()');
+  assert.ok(a.el('ss-pos').innerHTML.includes('Rientro L2 · rotazione 1/1') && !a.el('ss-pos').innerHTML.includes('pausa'));
+  a.answers.push(false); a.ev('cancelReturn()');
+  assert.strictEqual(a.calls.confirm.pop(), 'Annullare il rientro e tornare alla posizione precedente del ciclo?');
+  doSession(a);
+  assert.ok(html(a).includes('>Termina rientro<'));
+  a.answers.push(false); a.ev('endReturn()');
+  assert.strictEqual(a.calls.confirm.pop(), 'Terminare il rientro e riprendere il ciclo normale?');
+  setDay(a, plus(D0, 21)); a.ev('renderToday()');
+  assert.ok(html(a).includes('Nuova assenza durante il rientro') && html(a).includes('>Prosegui il rientro<'));
+  a.ev('renderHistory()');
+  assert.ok(a.el('v-history').innerHTML.includes('ret-tag">Rientro<'));
+  assert.ok(!/Ripresa protetta/i.test(html(a) + a.el('v-history').innerHTML + a.el('ss-pos').innerHTML + reasons(a)));
+  a.ev('declineReturn()'); a.ev('endReturn()');
+  assert.ok(target(a, 4, 'hack').reason.startsWith('ripresa dopo rientro, 95%'));
+});
+
+test('nessun "fastidio" nei testi visibili', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', FILE), 'utf8');
+  const page = src.replace(/<script>[\s\S]*<\/script>/, '');
+  assert.ok(!/fastidio/i.test(page));
+  assert.ok(page.includes('>Ripresa protetta</button>') && page.includes('Dopo un infortunio: carichi ridotti, squat, stacco e RDL ripartono dal 50%') && page.includes('id="ret-inj-msg"'));
+  // Nel codice resta solo come valore interno: 'fastidio' tra apici o chiave della tabella RET.
+  const code = require('./harness').appSource(FILE).replace(/^\s*\/\/.*$/gm, '');
+  assert.ok(!/fastidio/i.test(code.replace(/'fastidio'|\bfastidio:\[/g, '')));
+  const a = away(30);
+  a.ev('startInjuryReturn()');
+  for (let i = 0; i < 10; i++) {
+    assert.ok(!/fastidio/i.test(views(a) + reasons(a)), 'seduta ' + i);
+    doSession(a, plus(D0, 30 + i));
+  }
+  assert.ok(!cfgOf(a).ret);
+  assert.ok(!/fastidio/i.test(views(a) + a.calls.confirm.join() + a.calls.alert.join()));
+});
+
+test('ripresa gia\' avviata con kind fastidio: prosegue invariata', () => {
+  const ret = { lv: 1, kind: 'fastidio', n: 1, start: plus(D0, -1), prev: { done: 3 } };
+  const h = hist4();
+  Object.assign(h[3], { phase: 'Rientro', prev: { done: 3, ret: Object.assign({}, ret, { n: 0 }), lad: LAD(50, 50, 50).lad } });
+  const c = Object.assign(CFG(3), { ret }, LAD(50, 50, 50));
+  const key = 'r' + [ret.start, 'fastidio', 1, 3, 1].join('_');
+  const act = { idx: key, data: { squat: [{ w: 47, r: 6, done: true }, { w: 47, r: '', done: false }] } };
+  const a = load(FILE, { storage: { tt_cfg: c, tt_sessions: h, tt_active: act } });
+  setDay(a, plus(D0, 1)); const v = views(a);
+  assert.deepStrictEqual(cfgOf(a), c);
+  assert.deepStrictEqual(JSON.parse(a.storage.getItem('tt_active')), act, 'bozza conservata');
+  assert.ok(v.includes('seduta di ripresa 2/8') && v.includes('ret-tag">Ripresa protetta<'));
+  assert.strictEqual(a.ev('cur.info.tplKey'), 'lowerA');
+  assert.deepStrictEqual([curT(a, 'squat').w, curE(a, 'squat').sets, curT(a, 'hack').w], [50, 2, 90]);
+  const s = doSession(a);
+  assert.deepStrictEqual([s.phase, s.prev.ret.kind, cfgOf(a).ret.kind, cfgOf(a).ret.n, cfgOf(a).done], ['Rientro', 'fastidio', 'fastidio', 2, 3]);
+});
+
 module.exports = T;
