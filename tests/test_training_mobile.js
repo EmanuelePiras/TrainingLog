@@ -876,4 +876,118 @@ test('nessun trattino lungo nei testi dell\'app', () => {
   assert.ok(!require('./harness').appSource(FILE).includes('\u2014'));
 });
 
+// ---- RDL e split squat nelle sedute di tecnica ----
+const COMP = [['rdl', 4, 0, 'lowerA'], ['bss', 2, 6, 'lowerB']]; // id, seduta di tecnica, seduta di spinta, scheda
+const full3 = (id, w, r) => E(id, [[w, r], [w, r], [w, r]]);
+
+test('tecnica: RDL e split squat a 2 serie e -10%, range e recuperi invariati', () => {
+  COMP.forEach(([id, td, pd, k]) => {
+    const a = app(td, [S(0, k, 'Accumulo base', [full3(id, 100, 6)])]);
+    const tpl = a.json('TEMPLATES.' + k + '.ex()').find(e => e.id === id);
+    [td, td + 8, td + 16].forEach(d => {
+      const e = exOf(a, d, id), t = target(a, d, id);
+      assert.deepStrictEqual([e.tech, e.sets, e.lo, e.hi, e.rest], [true, 2, tpl.lo, tpl.hi, tpl.rest], id + ' ' + d);
+      assert.deepStrictEqual([t.w, t.reason], [90, 'tecnica \u221210% · 2 serie'], id + ' ' + d);
+    });
+    [pd, pd + 8, pd + 16].forEach(d => {
+      const e = exOf(a, d, id);
+      assert.deepStrictEqual([!!e.tech, e.sets, target(a, d, id).w], [false, 3, 100], id + ' ' + d);
+    });
+  });
+});
+
+test('tecnica: gli altri esercizi restano invariati', () => {
+  const a = app(0);
+  for (let d = 0; d < 24; d++) {
+    const tpl = a.json('TEMPLATES[infoFor(' + d + ').tplKey].ex()'), heavy = a.ev('infoFor(' + d + ').heavy');
+    a.json('buildSession(' + d + ').ex').forEach((e, i) => {
+      if (['rdl', 'bss'].includes(e.id)) return;
+      const tec = ['squat', 'deadlift'].includes(e.id) && e.id !== heavy;
+      assert.deepStrictEqual([!!e.tech, e.sets, e.rest], [tec, tec ? 3 : tpl[i].sets, tpl[i].rest], e.id + ' ' + d);
+    });
+  }
+});
+
+test('tecnica: etichetta tec, entry salvate con tech true e testo del Programma', () => {
+  COMP.forEach(([id, td, pd, k]) => {
+    const a = app(td, [S(0, k, 'Accumulo base', [full3(id, 100, 6)])]);
+    a.ev('renderToday()');
+    assert.strictEqual((html(a).match(/>tec</g) || []).length, 2);
+    assert.strictEqual(doSession(a).entries.find(e => e.id === id).tech, true);
+  });
+  const b = app(0); b.ev('renderProgram()');
+  assert.ok(/RDL con lo squat, Bulgarian split squat con lo stacco/.test(b.el('v-program').innerHTML));
+});
+
+test('tecnica: RDL e split squat mai riferimento, poi progressione dalla seduta piena', () => {
+  COMP.forEach(([id, td, pd, k]) => [90, 100, 120].forEach(w => {
+    const tec = S(0, k, 'Accumulo base', [E(id, [[w, 10], [w, 10]], true)]);
+    const open = app(pd, [S(0, k, 'Accumulo base', [full3(id, 100, 6)]), tec]);
+    assert.strictEqual(target(open, pd, id).w, 100, id + ' top aperto, tecnica a ' + w);
+    const top = app(pd, [S(0, k, 'Accumulo base', [full3(id, 100, 10)]), tec]);
+    assert.strictEqual(target(top, pd, id).w, 100 + top.ev('incFor(100,"' + exOf(top, pd, id).equip + '")'), id + ' top chiuso');
+    assert.strictEqual(target(top, td, id).w, 90, id + ' nuova tecnica dal riferimento pieno');
+  }));
+});
+
+test('tecnica: con sole sedute di tecnica si propone l\'ultimo peso usato', () => {
+  COMP.forEach(([id, td, pd, k]) => {
+    const a = app(pd, [S(0, k, 'Accumulo base', [E(id, [[24, 10], [24, 10]], true)])]);
+    [td, pd].forEach(d => assert.deepStrictEqual([target(a, d, id).w, target(a, d, id).reason], [24, 'solo sedute di tecnica: ultimo peso usato']));
+  });
+});
+
+test('tecnica: assente nel Deload e nel rientro', () => {
+  [24, 26, 52, 54].forEach(d => app(0).json('buildSession(' + d + ').ex').forEach(e => assert.ok(!e.tech && e.sets === 2, e.id)));
+  [4, 6].forEach(d => {
+    const a = away(14, d); a.ev('acceptReturn()');
+    a.json('cur.ex').forEach(e => assert.ok(!e.tech, e.id));
+    assert.strictEqual(curT(a, d === 4 ? 'rdl' : 'bss').w, 80);
+    assert.ok(doSession(a).entries.every(e => !e.tech));
+  });
+});
+
+test('tecnica: la scala ha la precedenza sull\'RDL; il contorno segue la rotazione', () => {
+  const a = app(4, hist4(), LAD(50, 50, 60));
+  const r = exOf(a, 4, 'rdl');
+  assert.deepStrictEqual([!!r.tech, r.sets, r.lo, r.hi, target(a, 4, 'rdl').w], [false, 3, 8, 8, 60]);
+  const b = exOf(a, 2, 'bss');
+  assert.ok(!exOf(a, 2, 'deadlift').tech, 'stacco in scala');
+  assert.deepStrictEqual([b.tech, b.sets, target(a, 2, 'bss').w], [true, 2, 90]);
+  const c = app(4, hist4(), { lad: { pct: { squat: 80 }, ret: 0.95 } });
+  assert.deepStrictEqual([exOf(c, 4, 'rdl').tech, exOf(c, 4, 'rdl').sets], [true, 2]);
+});
+
+test('tecnica: primo peso dopo un rientro con ripresa e -10%, ripresa piena alla spinta', () => {
+  COMP.forEach(([id, td, pd, k]) => {
+    const h = [S(0, k, 'Accumulo base', [full3(id, 100, 6)]), S(0, k, 'Rientro', [RE(id, 80, 0.9)])];
+    const t = target(app(td, h), td, id);
+    assert.strictEqual(t.w, app(0).ev('roundLoad(81,ID2EQUIP["' + id + '"])'), id);
+    assert.ok(/^ripresa dopo rientro, 90% · tecnica/.test(t.reason));
+    h.push(S(0, k, 'Accumulo base', [E(id, [[81, 8], [81, 8]], true)]));
+    assert.strictEqual(target(app(pd, h), pd, id).w, 90, id + ' spinta');
+  });
+});
+
+test('tecnica: sedute esistenti senza tech restano riferimento', () => {
+  COMP.forEach(([id, td, pd, k]) => {
+    const old = full3(id, 100, 6); delete old.tech;
+    [old, full3(id, 100, 6)].forEach(e => {
+      const a = app(pd, [S(0, k, 'Accumulo base', [full3(id, 90, 6)]), S(td, k, 'Accumulo base', [e])]);
+      assert.strictEqual(target(a, pd, id).w, 100);
+      assert.strictEqual(target(a, td, id).w, 90);
+    });
+  });
+});
+
+test('modifica dallo Storico: contorno aggiunto a una seduta di tecnica ha tech true', () => {
+  const add = (d, prev) => {
+    const a = app(d + 1, [Object.assign(S(d, 'lowerA', 'Accumulo base', []), prev ? { prev: { done: d } } : {})]);
+    a.ev('openEditSession(0)'); a.ev('addEditExercise("rdl")');
+    a.ev('updateEditSet(0,0,"w","80")'); a.ev('updateEditSet(0,0,"r","8")'); a.ev('saveEditSession()');
+    return !!a.json('SESS()[0].entries[0]').tech;
+  };
+  assert.deepStrictEqual([add(4, true), add(0, true), add(4, false)], [true, false, false]);
+});
+
 module.exports = T;

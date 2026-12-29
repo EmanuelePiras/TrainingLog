@@ -418,6 +418,9 @@ const dayNum=s=>{const p=s.split('-');return Date.UTC(+p[0],p[1]-1,+p[2])/864e5;
 const daysBetween=(a,b)=>dayNum(b)-dayNum(a);
 const fmtIT=s=>{const d=pd(s);return DI[d.getDay()]+' '+d.getDate()+' '+MI[d.getMonth()]};
 
+// Contorno alleggerito quando l'alzata della seduta e' di tecnica: esercizio -> alzata. Le sue sedute di tecnica non sono mai il riferimento.
+const TECH_COMP={rdl:'squat',bss:'deadlift'};
+function techComp(id,info){return !!TECH_COMP[id]&&!info.phase.deload&&TECH_COMP[id]!==info.heavy;}
 function infoFor(done){
   const tplKey=ROT[((done%4)+4)%4];
   const inMacro=((done%MACRO_LEN)+MACRO_LEN)%MACRO_LEN;
@@ -436,6 +439,7 @@ function buildSession(done){
   ex.forEach(e=>{
     if(e.main&&!info.phase.deload){e.lo=info.phase.main.lo;e.hi=info.phase.main.hi;}
     if((e.id==='squat'||e.id==='deadlift')&&e.id!==info.heavy&&!info.phase.deload){e.tech=true;e.sets=3;}
+    if(techComp(e.id,info)&&!ladPct(e.id)){e.tech=true;e.sets=2;}
   });
   if(info.phase.deload){
     const dm=DELOAD[info.deloadMode];
@@ -496,10 +500,11 @@ function targetFor(ex,info){
   const all=entries(ex.id);
   if(!all.length)return{w:null,reps:ex.lo,reason:'prima volta: scegli il carico'};
   const s1=h=>(h.sets.length?(h.sets[0].w||0):0);
-  const hist=all.filter(h=>!h.ret);
+  const noRef=h=>h.ret||(h.tech&&TECH_COMP[ex.id]);
+  const hist=all.filter(h=>!noRef(h));
   if(hist.length<all.length&&!hist.some(h=>h.phase!=='Deload')){
-    const lw=s1(all.filter(h=>h.ret).pop());
-    return{w:lw||(ex.equip==='bodyweight'?0:null),reps:ex.lo,reason:'solo sedute di rientro: ultimo peso usato'};
+    const lh=all.filter(noRef).pop(),lw=s1(lh);
+    return{w:lw||(ex.equip==='bodyweight'?0:null),reps:ex.lo,reason:'solo sedute di '+(lh.ret?'rientro':'tecnica')+': ultimo peso usato'};
   }
   let full=null;for(let i=hist.length-1;i>=0;i--){const h=hist[i];if(h.phase!=='Deload'&&!h.tech){full=h;break;}}
   let base=null;for(let i=hist.length-1;i>=0;i--){const h=hist[i];if(h.phase==='Deload')continue;if(!h.tech||!full||s1(h)>=s1(full)){base=h;break;}}
@@ -1025,6 +1030,7 @@ function addEditExercise(id){
   const tex=TEMPLATES[s.tplKey].ex().find(x=>x.id===id);if(!tex||editCtx.data.some(e=>e.id===id))return;
   const en={id:tex.id,name:tex.name,sets:Array.from({length:tex.sets},()=>({w:'',r:''}))};
   const rt=s.prev?entryRet(id,s.prev.ret,s.prev.lad):null;if(rt)en.ret=rt;
+  else if(s.prev&&s.phase!=='Rientro'&&techComp(id,infoFor(s.idx)))en.tech=true;
   editCtx.data.push(en);renderEditSess();
 }
 function saveEditSession(){
@@ -1043,7 +1049,7 @@ function posText(){
 function renderProgram(){
   const info=buildCurrent().info;
   let html='<div class="sec"><div class="sec-h">programma</div>'
-    +'<div class="pg-info">Ciclo a sedute, 4 template che ruotano: Lower A \u2192 Upper A \u2192 Lower B \u2192 Upper B. Squat (Lower A) e stacco (Lower B) sono settimanali fissi con <b>pendolo</b>: a rotazioni alterne uno \u00e8 di spinta (progressione piena) e l\u2019altro di tecnica (\u221210%, 3 serie), poi si scambiano. Fasi 2/2/2/1 rotazioni con <b>range reali</b> sulle 4 alzate principali: accumulo base 6\u20138 \u2192 accumulo+ 5\u20137 \u2192 intensificazione 4\u20136 \u2192 deload. Nel deload la modalit\u00e0 si sceglie alla prima seduta e vale per tutta la rotazione: <b>A</b> (predefinita) 85% del carico, met\u00e0 delle serie, ripetizioni al minimo del range, recupero max 120 s; <b>B</b> 60% del carico, 2 serie, recupero max 90 s. Tra le fasi il peso resta e il range scende; dopo il deload si riparte a 6\u20138 con \u22127%. Doppia progressione con peso obiettivo proposto.<br><br><b>Rientro dopo un\u2019assenza.</b> Da 7 giorni senza sedute l\u2019app propone un rientro graduale, con ripetizioni al minimo del range e ciclo fermo: <b>L1</b> (7-13 giorni) 1 rotazione al 90%, ripresa al 100%; <b>L2</b> (14-27) 1 rotazione all\u201980%, ripresa al 95%; <b>L3</b> (28-55) 2 rotazioni al 70 e 85%, ripresa al 90%; <b>L4</b> (56 o pi\u00f9) 3 rotazioni al 60, 75 e 90%, ripresa all\u201985%. Con L3 e L4, o se si era nel deload, si riparte da un nuovo macrociclo. Per <b>fastidio o infortunio</b> (dalle Impostazioni) le rotazioni sono almeno 2, e squat, stacco e RDL seguono una scala propria dal 50% al 90%: sale di 10 punti solo se il mattino dopo era tutto come prima, e prosegue anche a rientro finito.<br><br><b>Fuori dalla palestra.</b> Cardio: bici casa\u2013lavoro tutti i giorni, 20\u201325 min a tratta, ritmo <b>facile</b> (respiro da conversazione; in salita rapporto agile): \u00e8 la base aerobica, ~5 h/settimana. Facoltativo 1\u00d7/settimana, in un giorno senza pesi: un ritorno intenso con 3\u20134 ripetute in salita. Non spingere al limite nei tragitti quotidiani.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b> \u00b7 '+posText()+'.</div>';
+    +'<div class="pg-info">Ciclo a sedute, 4 template che ruotano: Lower A \u2192 Upper A \u2192 Lower B \u2192 Upper B. Squat (Lower A) e stacco (Lower B) sono settimanali fissi con <b>pendolo</b>: a rotazioni alterne uno \u00e8 di spinta (progressione piena) e l\u2019altro di tecnica (\u221210%, 3 serie), poi si scambiano. Nella seduta di tecnica si alleggerisce anche il contorno che carica la zona lombare: RDL con lo squat, Bulgarian split squat con lo stacco (\u221210%, 2 serie). Fasi 2/2/2/1 rotazioni con <b>range reali</b> sulle 4 alzate principali: accumulo base 6\u20138 \u2192 accumulo+ 5\u20137 \u2192 intensificazione 4\u20136 \u2192 deload. Nel deload la modalit\u00e0 si sceglie alla prima seduta e vale per tutta la rotazione: <b>A</b> (predefinita) 85% del carico, met\u00e0 delle serie, ripetizioni al minimo del range, recupero max 120 s; <b>B</b> 60% del carico, 2 serie, recupero max 90 s. Tra le fasi il peso resta e il range scende; dopo il deload si riparte a 6\u20138 con \u22127%. Doppia progressione con peso obiettivo proposto.<br><br><b>Rientro dopo un\u2019assenza.</b> Da 7 giorni senza sedute l\u2019app propone un rientro graduale, con ripetizioni al minimo del range e ciclo fermo: <b>L1</b> (7-13 giorni) 1 rotazione al 90%, ripresa al 100%; <b>L2</b> (14-27) 1 rotazione all\u201980%, ripresa al 95%; <b>L3</b> (28-55) 2 rotazioni al 70 e 85%, ripresa al 90%; <b>L4</b> (56 o pi\u00f9) 3 rotazioni al 60, 75 e 90%, ripresa all\u201985%. Con L3 e L4, o se si era nel deload, si riparte da un nuovo macrociclo. Per <b>fastidio o infortunio</b> (dalle Impostazioni) le rotazioni sono almeno 2, e squat, stacco e RDL seguono una scala propria dal 50% al 90%: sale di 10 punti solo se il mattino dopo era tutto come prima, e prosegue anche a rientro finito.<br><br><b>Fuori dalla palestra.</b> Cardio: bici casa\u2013lavoro tutti i giorni, 20\u201325 min a tratta, ritmo <b>facile</b> (respiro da conversazione; in salita rapporto agile): \u00e8 la base aerobica, ~5 h/settimana. Facoltativo 1\u00d7/settimana, in un giorno senza pesi: un ritorno intenso con 3\u20134 ripetute in salita. Non spingere al limite nei tragitti quotidiani.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b> \u00b7 '+posText()+'.</div>';
   ['lowerA','upperA','lowerB','upperB'].forEach(k=>{
     const t=TEMPLATES[k];
     html+='<div class="pg"><div class="pg-nm">'+t.name+'<span>'+t.focus+'</span></div>';
