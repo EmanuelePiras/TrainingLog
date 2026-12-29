@@ -74,6 +74,10 @@ button{cursor:pointer;background:none;border:none}
 .t-focus{font-size:12px;color:var(--dim);margin-bottom:14px}
 .t-chips{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:11px}
 .dl-pick{margin-top:14px}.dl-pick .btn{font-size:14px;padding:10px 6px}.dl-lbl{font-size:11px;color:var(--dim);margin-bottom:7px}
+.ret-box{margin:14px 18px 0;padding:13px 14px;background:var(--surf);border-left:2px solid var(--acc);font-size:12px;color:var(--dim);line-height:1.6}
+.ret-box b{color:var(--paper)}.ret-box .ss-row{margin-top:10px}.ret-box .btn{font-size:14px;padding:10px 6px}
+.btn:disabled{opacity:.45;cursor:default}
+.ret-tag{font-family:var(--mono);font-size:10px;font-weight:400;color:var(--acc);border:1px solid var(--accb);padding:1px 6px;margin-left:8px;vertical-align:middle}
 .ck{display:inline-flex;align-items:center;gap:6px;color:var(--paper)}
 .sq{width:9px;height:9px;background:var(--acc);display:inline-block;flex-shrink:0}
 .cn{color:var(--dim)}
@@ -226,7 +230,7 @@ button{cursor:pointer;background:none;border:none}
   <div class="setup-inner">
     <div class="setup-tag">// training.log · forza &amp; massa</div>
     <h1 class="iz-dsp">Forza<br>&amp; massa</h1>
-    <p>Programma a sedute, non a calendario: 4 template che ruotano (Lower A · Upper A · Lower B · Upper B), con squat e stacco ogni settimana a pendolo. Salti quando vuoi, riprendi da dove eri.</p>
+    <p>Programma a sedute, non a calendario: 4 template che ruotano (Lower A · Upper A · Lower B · Upper B), con squat e stacco ogni settimana a pendolo. Salti quando vuoi, riprendi da dove eri; dopo 7 o più giorni di pausa l'app propone un rientro graduale.</p>
     <div class="field">
       <label>Data di inizio</label>
       <input type="date" id="setupDate">
@@ -307,6 +311,8 @@ button{cursor:pointer;background:none;border:none}
     <div class="ss-pos" id="ss-pos"></div>
     <div class="ss-f"><label>YouTube · canale di riferimento</label><input id="ytc" placeholder="Jeff Nippard" autocomplete="off" onchange="if(cfg){cfg.ytChannel=this.value.trim();saveCfg();}"></div>
     <button class="btn danger" style="width:100%;margin-bottom:9px" onclick="undoLast()">Annulla ultima seduta</button>
+    <button class="btn" id="ret-inj" style="width:100%" onclick="startInjuryReturn()">Rientro per fastidio o infortunio</button>
+    <div class="ss-msg" id="ret-inj-msg"></div>
     <div class="divider"></div>
     <div class="ss-f"><label>JSONBin · API Key</label><input id="sk" placeholder="$2a$10$..." autocomplete="off"></div>
     <div class="ss-f"><label>JSONBin · Bin ID (opzionale)</label><input id="sb" placeholder="vuoto al primo caricamento" autocomplete="off"></div>
@@ -338,6 +344,19 @@ function deloadModeFor(done){
   const m=Math.floor(done/MACRO_LEN);
   return(typeof cfg!=='undefined'&&cfg&&cfg.deload&&cfg.deload.macro===m&&cfg.deload.mode==='B')?'B':'A';
 }
+// Rientro graduale dopo un'assenza. res: percentuale di ripresa; pausa e fastidio: percentuale per ogni rotazione di rientro.
+const RET={
+  1:{from:7,days:'7-13 giorni',res:1,pausa:[0.9],fastidio:[0.9,0.9]},
+  2:{from:14,days:'14-27 giorni',res:0.95,pausa:[0.8],fastidio:[0.8,0.9]},
+  3:{from:28,days:'28-55 giorni',res:0.9,pausa:[0.7,0.85],fastidio:[0.7,0.85]},
+  4:{from:56,days:'56 giorni o più',res:0.85,pausa:[0.6,0.75,0.9],fastidio:[0.6,0.75,0.9]}
+};
+const RET_MIN_DAYS=7,RET_LO=6;
+// Scala dopo un fastidio: percentuale per esercizio in cfg.lad.pct, da 50 a 90 a passi di 10.
+const LAD_IDS=['squat','deadlift','rdl'],LAD_RES=0.95;
+const pc=x=>Math.round(x*100)+'%';
+const alPc=x=>(pc(x)[0]==='8'?'all\u2019':'al ')+pc(x);
+const clone=x=>x==null?null:JSON.parse(JSON.stringify(x));
 const STEP={barbell:1,dumbbell:2,machine:1,bodyweight:1};
 function stepFor(w,equip){
   if(equip==='dumbbell'){if(w<20)return 1;if(w<36)return 2;return 1;}
@@ -383,8 +402,8 @@ const TEMPLATES={
     ]}
 };
 
-const ID2EQUIP={},ID2YT={};
-['lowerA','upperA','lowerB','upperB'].forEach(k=>TEMPLATES[k].ex().forEach(e=>{ID2EQUIP[e.id]=e.equip;ID2YT[e.id]=e.yt||e.name;}));
+const ID2EQUIP={},ID2YT={},ID2NAME={};
+['lowerA','upperA','lowerB','upperB'].forEach(k=>TEMPLATES[k].ex().forEach(e=>{ID2EQUIP[e.id]=e.equip;ID2NAME[e.id]=e.name;ID2YT[e.id]=e.yt||e.name;}));
 const KC='tt_cfg',KSE='tt_sessions',KA='tt_active';
 const LS={g:(k,d=null)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch{return d}},s:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let cfg=LS.g(KC,null);
@@ -392,9 +411,11 @@ const SESS=()=>LS.g(KSE,[]);
 const saveCfg=()=>LS.s(KC,cfg);
 const JBIN='https://api.jsonbin.io/v3';
 
-const fmt=d=>d.toISOString().slice(0,10);
+const fmt=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const today=()=>fmt(new Date());
 const pd=s=>new Date(s+'T12:00:00');
+const dayNum=s=>{const p=s.split('-');return Date.UTC(+p[0],p[1]-1,+p[2])/864e5;};
+const daysBetween=(a,b)=>dayNum(b)-dayNum(a);
 const fmtIT=s=>{const d=pd(s);return DI[d.getDay()]+' '+d.getDate()+' '+MI[d.getMonth()]};
 
 function infoFor(done){
@@ -422,7 +443,38 @@ function buildSession(done){
       ?{...e,sets:Math.min(e.sets,2),rest:Math.min(e.rest,dm.maxRest)}
       :{...e,sets:Math.max(1,Math.ceil(e.sets/2)),hi:e.lo,rest:Math.min(e.rest,dm.maxRest)});
   }
+  ex.forEach(e=>{
+    const l=ladPct(e.id);if(!l)return;
+    e.lad=l;e.tech=false;e.lo=e.hi=e.main?RET_LO:e.lo;
+    e.pct=info.phase.deload?Math.min(l,DELOAD[info.deloadMode].pct):l;
+    e.sets=Math.min(e.sets,3);
+  });
   return{info,tpl,ex};
+}
+// Percentuale (0-1) dell'esercizio nella scala, null se non e' in scala.
+function ladPct(id){return(cfg&&cfg.lad&&cfg.lad.pct&&cfg.lad.pct[id])?cfg.lad.pct[id]/100:null;}
+function retTotal(r){return RET[r.lv][r.kind].length*4;}
+// Seduta di rientro: cfg.done resta fermo, la scheda avanza con le sedute di rientro completate.
+function buildReturn(r){
+  const pcts=RET[r.lv][r.kind],rot=Math.min(Math.floor(r.n/4),pcts.length-1),pct=pcts[rot];
+  const info={...infoFor(cfg.done+r.n),phase:{name:'Rientro',rir:'',deload:false},heavy:null,deloadMode:null,rir:'',
+    ret:{lv:r.lv,kind:r.kind,rot:rot+1,rots:pcts.length,pct}};
+  const tpl=TEMPLATES[info.tplKey];
+  const ex=tpl.ex().map(e=>{
+    const l=ladPct(e.id),lo=e.main?RET_LO:e.lo;
+    const sets=r.lv===1&&r.kind==='pausa'?Math.max(1,e.sets-1):Math.min(e.sets,rot===0?2:3);
+    const o={...e,lo,hi:lo,sets,pct:l?(r.kind==='fastidio'?l:Math.min(l,pct)):pct};
+    if(l)o.lad=l;
+    return o;
+  });
+  return{info,tpl,ex};
+}
+function buildCurrent(){return cfg.ret?buildReturn(cfg.ret):buildSession(cfg.done);}
+// Percentuale di ripresa da salvare nell'entry, null se la seduta e' piena per quell'esercizio.
+function entryRet(id,ret,lad){
+  let v=ret?RET[ret.lv].res:null;
+  if(lad&&lad.pct&&lad.pct[id])v=Math.min(v==null?1:v,lad.ret||LAD_RES);
+  return v;
 }
 function buildSteps(ex){
   const steps=[];let i=0;
@@ -434,21 +486,33 @@ function buildSteps(ex){
   return steps;
 }
 
-function entries(id){const out=[];SESS().forEach(s=>(s.entries||[]).forEach(e=>{if(e.id===id)out.push({date:s.date,sets:e.sets,phase:s.phase||'',tech:!!e.tech})}));return out;}
+function entries(id){const out=[];SESS().forEach(s=>(s.entries||[]).forEach(e=>{if(e.id===id)out.push({date:s.date,sets:e.sets,phase:s.phase||'',tech:!!e.tech,ret:e.ret||(s.phase==='Rientro'?1:null)})}));return out;}
 function lastOf(id){const a=entries(id);return a.length?a[a.length-1]:null;}
 function maxOf(id){let m=0,md=null;entries(id).forEach(e=>e.sets.forEach(s=>{if(s.w>m){m=s.w;md=e.date;}}));return m?{w:m,date:md}:null;}
 function topW(sets){return sets.reduce((m,s)=>Math.max(m,s.w||0),0);}
 function roundLoad(w,equip){const st=stepFor(w,equip);return Math.round(w/st)*st;}
 function incFor(w,equip){const st=stepFor(w,equip);let inc=Math.round((w*0.025)/st)*st;if(inc<st)inc=st;return inc;}
 function targetFor(ex,info){
-  const hist=entries(ex.id);
-  if(!hist.length)return{w:null,reps:ex.lo,reason:'prima volta: scegli il carico'};
+  const all=entries(ex.id);
+  if(!all.length)return{w:null,reps:ex.lo,reason:'prima volta: scegli il carico'};
   const s1=h=>(h.sets.length?(h.sets[0].w||0):0);
+  const hist=all.filter(h=>!h.ret);
+  if(hist.length<all.length&&!hist.some(h=>h.phase!=='Deload')){
+    const lw=s1(all.filter(h=>h.ret).pop());
+    return{w:lw||(ex.equip==='bodyweight'?0:null),reps:ex.lo,reason:'solo sedute di rientro: ultimo peso usato'};
+  }
   let full=null;for(let i=hist.length-1;i>=0;i--){const h=hist[i];if(h.phase!=='Deload'&&!h.tech){full=h;break;}}
   let base=null;for(let i=hist.length-1;i>=0;i--){const h=hist[i];if(h.phase==='Deload')continue;if(!h.tech||!full||s1(h)>=s1(full)){base=h;break;}}
   if(!base)base=hist[hist.length-1];
   const bw=s1(base);
+  const pctW=p=>bw?roundLoad(bw*p,ex.equip):(ex.equip==='bodyweight'?0:null);
+  if(ex.pct)return{w:pctW(ex.pct),reps:ex.lo,reason:(ex.lad===ex.pct?'scala ':(info.ret?'rientro ':'scarico '))+pc(ex.pct)+' · '+ex.lo+' rip.'};
   if(info.phase.deload){const dm=DELOAD[info.deloadMode||'A'];return{w:bw?roundLoad(bw*dm.pct,ex.equip):null,reps:ex.lo,reason:dm.label+(info.deloadMode==='B'?'':' · '+ex.lo+' rip.')};}
+  const after=all.slice(all.indexOf(base)+1).filter(h=>h.ret).map(h=>h.ret);
+  if(after.length){
+    const mr=Math.min.apply(null,after);
+    return{w:pctW(mr*(ex.tech?0.9:1)),reps:ex.lo,reason:'ripresa dopo rientro, '+pc(mr)+(ex.tech?' · tecnica −10%':'')};
+  }
   if(ex.tech)return{w:bw?roundLoad(bw*0.9,ex.equip):null,reps:ex.lo,reason:'tecnica −10% · '+ex.sets+' serie'};
   if(ex.main&&base.phase==='Intensificazione'&&info.phase.name==='Accumulo base'&&bw>0)
     return{w:roundLoad(bw*0.93,ex.equip),reps:ex.lo,reason:'nuovo ciclo → −7%'};
@@ -481,12 +545,15 @@ function fmtLast(sets){if(!sets||!sets.length)return '';const ws=sets.map(s=>s.w
 
 let cur=null;
 let _activeRef=null;
+// Chiave della bozza: cfg.done nel ciclo, una chiave diversa per ogni seduta di rientro.
+function draftKey(){const r=cfg.ret;return r?'r'+[r.start,r.kind,r.lv,cfg.done,r.n].join('_'):cfg.done;}
+function resetDraft(){_activeRef={idx:draftKey(),data:{}};LS.s(KA,_activeRef);}
 function getActive(){
   let a=LS.g(KA,null);
-  if(!a||a.idx!==cfg.done){a={idx:cfg.done,data:{}};LS.s(KA,a);}
+  if(!a||a.idx!==draftKey()){a={idx:draftKey(),data:{}};LS.s(KA,a);}
   return a;
 }
-function getActiveRef(){if(!_activeRef||_activeRef.idx!==cfg.done)_activeRef=getActive();return _activeRef;}
+function getActiveRef(){if(!_activeRef||_activeRef.idx!==draftKey())_activeRef=getActive();return _activeRef;}
 function rowsFor(ex){
   const a=getActiveRef();
   if(!a.data[ex.id]){
@@ -571,22 +638,24 @@ function ytIcon(ex){return '<button class="yt-btn" onclick="event.stopPropagatio
 const EXCOLORS=['var(--acc)','var(--paper)'];
 function exShort(ex){return ex.name.split(' ')[0];}
 function renderToday(){
-  cur=buildSession(cfg.done);
+  shownDay=today();
+  cur=buildCurrent();
   cur.steps=buildSteps(cur.ex);
   _activeRef=getActive();
   applyAccent(cur.info.tplKey);
   document.getElementById('tb-title').textContent=cur.tpl.name;
   const info=cur.info,ph=info.phase;
   let html='<div class="t-hdr">'
-    +'<div class="t-over">// seduta '+(cfg.done+1)+'</div>'
+    +'<div class="t-over">// seduta '+(cfg.ret?'di rientro '+(cfg.ret.n+1)+'/'+retTotal(cfg.ret):cfg.done+1)+'</div>'
     +'<div class="t-name iz-dsp">'+cur.tpl.name+'</div>'
     +'<div class="t-focus">'+cur.tpl.focus+'</div>'
     +'<div class="t-chips">'
     +'<span class="ck"><span class="sq"></span>'+ph.name+'</span>'
-    +'<span class="'+(ph.deload?'cd':'cn')+'">rot. '+info.rotInMacro+'/7</span>'
-    +'<span class="cn">'+info.rir+'</span>'
-    +((info.tplKey==='lowerA'||info.tplKey==='lowerB')&&!ph.deload?'<span class="cn">spinta: '+(info.heavy==='squat'?'squat':'stacco')+'</span>':'')
-    +'</div>'+deloadPicker(info)+'</div><div class="led">';
+    +(info.ret?'<span class="cn">rot. '+info.ret.rot+'/'+info.ret.rots+'</span><span class="cn">'+pc(info.ret.pct)+'</span>'
+    :'<span class="'+(ph.deload?'cd':'cn')+'">rot. '+info.rotInMacro+'/7</span>'
+    +'<span class="cn">'+info.rir+'</span>')
+    +(!info.ret&&!ladPct(info.heavy)&&(info.tplKey==='lowerA'||info.tplKey==='lowerB')&&!ph.deload?'<span class="cn">spinta: '+(info.heavy==='squat'?'squat':'stacco')+'</span>':'')
+    +'</div>'+deloadPicker(info)+retControls()+'</div>'+askBox()+retBox()+'<div class="led">';
   cur.steps.forEach(grp=>{
     const sup=grp.length>1;
     const stype=sup?(cur.ex[grp[0]].suptype||'superset'):'';
@@ -602,7 +671,7 @@ function renderToday(){
       inner+='<div class="led-row '+(done?'done':'')+'" onclick="openFocusEx('+idx+')">'
         +'<div class="led-i">'+(done?'✓':num)+'</div>'
         +'<div><div class="led-nm iz-dsp">'+ex.name+'</div><div class="led-last">'+lastTxt+'</div></div>'
-        +'<div class="led-data"><div class="led-sr">'+ex.sets+'×'+rng(ex)+(ex.tech?' <span style="color:var(--acc)">tec</span>':'')+'</div><div class="led-tg">'+tg+'</div></div>'
+        +'<div class="led-data"><div class="led-sr">'+ex.sets+'×'+rng(ex)+(ex.tech?' <span style="color:var(--acc)">tec</span>':'')+(ex.lad?' <span style="color:var(--acc)">'+pc(ex.pct)+'</span>':'')+'</div><div class="led-tg">'+tg+'</div></div>'
         +'</div>';
     });
     html+=sup?'<div class="sup"><div class="sup-l">'+(stype==='alternate'?'serie alternate':'superset')+'</div>'+inner+'</div>':inner;
@@ -622,11 +691,111 @@ function deloadPicker(info){
 }
 function setDeloadMode(mode){
   const info=infoFor(cfg.done);
-  if(!info.phase.deload||info.inMacro!==24||deloadStarted())return;
+  if(cfg.ret||!info.phase.deload||info.inMacro!==24||deloadStarted())return;
   if(mode!=='A'&&mode!=='B')return;
   cfg.deload={macro:Math.floor(cfg.done/MACRO_LEN),mode};saveCfg();
-  _activeRef={idx:cfg.done,data:{}};LS.s(KA,_activeRef);
+  resetDraft();
   renderToday();
+}
+
+// ---- Rientro graduale ----
+let retSel=null;
+function levelFor(days){return days>=RET[4].from?4:days>=RET[3].from?3:days>=RET[2].from?2:1;}
+function lastSessDate(){const s=SESS();return s.length?s[s.length-1].date:null;}
+// Proposta di rientro: null se non dovuta. Durante un rientro contano i giorni dall'ultima seduta o dall'avvio.
+function retProposal(){
+  const last=lastSessDate();
+  if(!last||deloadStarted()||cfg.retNo===last)return null;
+  const now=today(),days=daysBetween(last,now),r=cfg.ret;
+  if((r&&r.start>last?daysBetween(r.start,now):days)<RET_MIN_DAYS)return null;
+  return{days,lv:Math.max(levelFor(days),r?r.lv:1),again:!!r};
+}
+function retDesc(lv,kind){
+  const p=RET[lv][kind],n=p.length;
+  const sets=kind==='pausa'&&lv===1?'una serie in meno per esercizio':(n>1?'2 serie nella prima rotazione, massimo 3 dopo':'2 serie');
+  return n+(n>1?' rotazioni ('+n*4+' sedute)':' rotazione (4 sedute)')+' '+[alPc(p[0])].concat(p.slice(1).map(pc)).join(', ')+' del carico, '+sets+'; poi ripresa '+alPc(RET[lv].res)+(lv>=3?' in un nuovo macrociclo':'')+'.';
+}
+function retBox(){
+  const p=retProposal();if(!p)return '';
+  const lv=p.again?p.lv:(retSel||p.lv),kind=p.again?cfg.ret.kind:'pausa';
+  let h='<div class="ret-box"><b>'+p.days+' giorni dall\u2019ultima seduta.</b><br>'
+    +(p.again?'Nuova assenza durante il rientro: puoi ripartire da capo con il livello L'+lv+'.':'Rientro graduale proposto: <b>L'+p.lv+'</b> ('+RET[p.lv].days+').')
+    +'<br>'+(p.again?'':'L'+lv+': ')+retDesc(lv,kind);
+  if(!p.again)h+='<div class="ss-row">'+[1,2,3,4].map(l=>'<button class="btn'+(l===lv?' acc':'')+'" onclick="pickRetLevel('+l+')">L'+l+'</button>').join('')+'</div>';
+  return h+'<div class="ss-row"><button class="btn acc" onclick="acceptReturn()">'+(p.again?'Riparti da capo':'Avvia rientro')+'</button>'
+    +'<button class="btn" onclick="declineReturn()">'+(p.again?'Prosegui il rientro':'Riprendi a carico pieno')+'</button></div></div>';
+}
+function pickRetLevel(l){if(!RET[l])return;retSel=l;renderToday();}
+function acceptReturn(){
+  const p=retProposal();if(!p)return;
+  startReturn(p.again?p.lv:(retSel||p.lv),p.again?cfg.ret.kind:'pausa');
+}
+function declineReturn(){if(!retProposal())return;cfg.retNo=lastSessDate();retSel=null;saveCfg();renderToday();}
+// Avvia o fa ripartire un rientro. prev: stato da ripristinare con "Annulla rientro" (sempre quello prima del primo avvio).
+function startReturn(lv,kind){
+  if(!SESS().length||deloadStarted())return;
+  const r=cfg.ret;
+  if(r)lv=Math.max(lv,r.lv);
+  const prev={done:r?r.prev.done:cfg.done};
+  if(r&&r.kind==='fastidio'){prev.lad=r.prev.lad;prev.ask=r.prev.ask;}
+  else{prev.lad=clone(cfg.lad);prev.ask=clone(cfg.ask);}
+  if(lv>=3||infoFor(cfg.done).phase.deload)cfg.done=Math.ceil(cfg.done/MACRO_LEN)*MACRO_LEN;
+  cfg.ret={lv,kind,n:0,start:today(),prev};
+  if(kind==='fastidio'){
+    cfg.lad={pct:{},ret:Math.min(LAD_RES,RET[lv].res)};LAD_IDS.forEach(id=>{cfg.lad.pct[id]=50;});
+    delete cfg.ask;
+  }
+  delete cfg.retNo;retSel=null;
+  saveCfg();resetDraft();renderToday();
+}
+function injuryLevel(){return Math.max(levelFor(daysBetween(lastSessDate(),today())),cfg.ret?cfg.ret.lv:1);}
+function startInjuryReturn(){
+  if(!SESS().length||deloadStarted())return;
+  const lv=injuryLevel();
+  if(!confirm('Avviare il rientro per fastidio o infortunio? Livello L'+lv+': '+retDesc(lv,'fastidio')+' Squat, stacco e RDL ripartono dal 50%.'))return;
+  startReturn(lv,'fastidio');closeSettings();showView('today');
+}
+function setOrDel(k,v){if(v==null)delete cfg[k];else cfg[k]=v;}
+function restoreBeforeReturn(){
+  const r=cfg.ret;cfg.done=r.prev.done;
+  if(r.kind==='fastidio'){setOrDel('lad',r.prev.lad);setOrDel('ask',r.prev.ask);}
+  delete cfg.ret;
+}
+function retControls(){
+  if(!cfg.ret||deloadStarted())return '';
+  return '<div class="dl-pick"><div class="ss-row"><button class="btn" onclick="'+(cfg.ret.n?'endReturn()">Termina rientro':'cancelReturn()">Annulla rientro')+'</button></div></div>';
+}
+function cancelReturn(){
+  if(!cfg.ret||cfg.ret.n||deloadStarted())return;
+  if(!confirm('Annullare il rientro e tornare alla posizione precedente del ciclo?'))return;
+  restoreBeforeReturn();saveCfg();resetDraft();renderToday();
+}
+function endReturn(){
+  if(!cfg.ret||!cfg.ret.n||deloadStarted())return;
+  if(!confirm('Terminare il rientro e riprendere il ciclo normale?'))return;
+  delete cfg.ret;saveCfg();resetDraft();renderToday();
+}
+// Domanda del giorno dopo sugli esercizi in scala, salvata in cfg.ask finche' non c'e' risposta.
+function askVisible(){
+  const q=cfg.ask;if(!q||!cfg.lad||!(today()>q.date))return false;
+  const d=getActiveRef().data;
+  return !q.ids.some(id=>(d[id]||[]).some(r=>r.done));
+}
+function askBox(){
+  if(!askVisible())return '';
+  const names=cfg.ask.ids.map(id=>ID2NAME[id]).join(', ');
+  return '<div class="ret-box">'+names+' ('+fmtIT(cfg.ask.date)+')<br><b>Il mattino dopo era tutto come prima?</b>'
+    +'<div class="ss-row"><button class="btn acc" onclick="answerAsk(true)">Sì</button><button class="btn" onclick="answerAsk(false)">No</button></div></div>';
+}
+function answerAsk(ok){
+  if(!askVisible())return;
+  const ids=cfg.ask.ids,p=cfg.lad.pct;
+  if(ok){
+    ids.forEach(id=>{if(!p[id])return;if(p[id]>=90)delete p[id];else p[id]+=10;});
+    if(!Object.keys(p).length)delete cfg.lad;
+    const a=getActiveRef();ids.forEach(id=>{delete a.data[id];if(a.conf)delete a.conf[id];});LS.s(KA,a);
+  }
+  delete cfg.ask;saveCfg();renderToday();
 }
 
 let focusStepIdx=0;
@@ -765,14 +934,22 @@ function completeSession(){
   cur.ex.forEach(e=>{
     const rows=a.data[e.id]||[];
     const sets=rows.filter(s=>(+s.w>0||e.equip==='bodyweight')&&+s.r>0).map(s=>({w:+s.w||0,r:+s.r}));
-    if(sets.length)arr.push({id:e.id,name:e.name,sets,tech:!!e.tech});
+    if(!sets.length)return;
+    const en={id:e.id,name:e.name,sets,tech:!!e.tech},rt=entryRet(e.id,cfg.ret,cfg.lad);
+    if(rt)en.ret=rt;
+    arr.push(en);
   });
   if(!arr.length){if(!confirm('Nessuna serie registrata. Completare comunque la seduta?'))return;}
   const sessions=SESS();
-  sessions.push({idx:cfg.done,date:today(),tplKey:cur.info.tplKey,name:cur.tpl.name,phase:cur.info.phase.name,entries:arr});
+  sessions.push({idx:cfg.done,date:today(),tplKey:cur.info.tplKey,name:cur.tpl.name,phase:cur.info.phase.name,entries:arr,
+    prev:{done:cfg.done,ret:clone(cfg.ret),lad:clone(cfg.lad),ask:clone(cfg.ask)}});
   LS.s(KSE,sessions);
-  cfg.done++;saveCfg();
-  _activeRef={idx:cfg.done,data:{}};LS.s(KA,_activeRef);
+  const inLad=arr.filter(e=>ladPct(e.id)).map(e=>e.id);
+  if(inLad.length)cfg.ask={date:today(),ids:inLad};
+  if(cfg.ret){cfg.ret.n++;if(cfg.ret.n>=retTotal(cfg.ret))delete cfg.ret;}
+  else cfg.done++;
+  saveCfg();
+  resetDraft();
   closeFocus();timerStop();renderToday();
   autoSync();
   showView('history');
@@ -781,9 +958,11 @@ function undoLast(){
   const sessions=SESS();
   if(!sessions.length){alert('Nessuna seduta da annullare.');return;}
   if(!confirm('Annullare l\u2019ultima seduta completata? Le serie registrate verranno rimosse.'))return;
-  sessions.pop();LS.s(KSE,sessions);
-  cfg.done=Math.max(0,cfg.done-1);saveCfg();
-  _activeRef={idx:cfg.done,data:{}};LS.s(KA,_activeRef);
+  const s=sessions.pop();LS.s(KSE,sessions);
+  if(s.prev){cfg.done=s.prev.done;['ret','lad','ask'].forEach(k=>setOrDel(k,s.prev[k]));}
+  else{if(cfg.ret)restoreBeforeReturn();cfg.done=Math.max(0,cfg.done-1);}
+  retSel=null;saveCfg();
+  resetDraft();
   closeSettings();renderToday();renderHistory();
 }
 
@@ -797,7 +976,7 @@ function renderHistory(){
     let ex='';
     (s.entries||[]).forEach(e=>{ex+='<div class="hblk-ex"><span>'+e.name+'</span><span>'+fmtLast(e.sets)+'</span></div>';});
     if(!ex)ex='<div class="hblk-ex"><span style="color:var(--dimmer)">nessuna serie</span><span></span></div>';
-    html+='<div class="hblk" onclick="openEditSession('+pos+')"><div class="hblk-top"><div class="hblk-nm">'+s.name+'</div><div class="hblk-dt">'+fmtIT(s.date)+' <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-1px;opacity:.65"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg></div></div>'+ex+'</div>';
+    html+='<div class="hblk" onclick="openEditSession('+pos+')"><div class="hblk-top"><div class="hblk-nm">'+s.name+(s.phase==='Rientro'?'<span class="ret-tag">Rientro</span>':'')+'</div><div class="hblk-dt">'+fmtIT(s.date)+' <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-1px;opacity:.65"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg></div></div>'+ex+'</div>';
   });
   html+='</div>';
   document.getElementById('v-history').innerHTML=html;
@@ -806,7 +985,7 @@ function renderHistory(){
 let editCtx=null;
 function openEditSession(pos){
   const s=SESS()[pos];if(!s)return;
-  editCtx={pos,data:(s.entries||[]).map(e=>({id:e.id,name:e.name,sets:(e.sets||[]).map(x=>({w:x.w,r:x.r}))}))};
+  editCtx={pos,data:(s.entries||[]).map(e=>({...e,sets:(e.sets||[]).map(x=>({w:x.w,r:x.r}))}))};
   document.getElementById('editsess').classList.add('show');renderEditSess();
 }
 function closeEditSession(){document.getElementById('editsess').classList.remove('show');editCtx=null;}
@@ -844,19 +1023,27 @@ function removeEditSet(ei,si){if(!editCtx)return;editCtx.data[ei].sets.splice(si
 function addEditExercise(id){
   if(!editCtx)return;const s=SESS()[editCtx.pos];if(!s||!s.tplKey||!TEMPLATES[s.tplKey])return;
   const tex=TEMPLATES[s.tplKey].ex().find(x=>x.id===id);if(!tex||editCtx.data.some(e=>e.id===id))return;
-  editCtx.data.push({id:tex.id,name:tex.name,sets:Array.from({length:tex.sets},()=>({w:'',r:''}))});renderEditSess();
+  const en={id:tex.id,name:tex.name,sets:Array.from({length:tex.sets},()=>({w:'',r:''}))};
+  const rt=s.prev?entryRet(id,s.prev.ret,s.prev.lad):null;if(rt)en.ret=rt;
+  editCtx.data.push(en);renderEditSess();
 }
 function saveEditSession(){
   if(!editCtx)return;const sessions=SESS();const s=sessions[editCtx.pos];if(!s){closeEditSession();return;}
   const entries=[];
-  editCtx.data.forEach(e=>{const sets=e.sets.filter(x=>+x.r>0).map(x=>({w:+x.w||0,r:+x.r}));if(sets.length)entries.push({id:e.id,name:e.name,sets});});
+  editCtx.data.forEach(e=>{const sets=e.sets.filter(x=>+x.r>0).map(x=>({w:+x.w||0,r:+x.r}));if(sets.length)entries.push({...e,sets});});
   s.entries=entries;sessions[editCtx.pos]=s;LS.s(KSE,sessions);
   closeEditSession();renderHistory();
 }
+// Posizione nel ciclo, o nel rientro se in corso.
+function posText(){
+  const r=cfg.ret;
+  if(r){const i=buildReturn(r).info;return 'Rientro L'+r.lv+' ('+r.kind+') \u00b7 rotazione '+i.ret.rot+'/'+i.ret.rots+' \u00b7 '+pc(i.ret.pct);}
+  const i=infoFor(cfg.done);return i.phase.name+' \u00b7 rotazione '+i.rotInMacro+'/7';
+}
 function renderProgram(){
-  const info=infoFor(cfg.done);
+  const info=buildCurrent().info;
   let html='<div class="sec"><div class="sec-h">programma</div>'
-    +'<div class="pg-info">Ciclo a sedute, 4 template che ruotano: Lower A \u2192 Upper A \u2192 Lower B \u2192 Upper B. Squat (Lower A) e stacco (Lower B) sono settimanali fissi con <b>pendolo</b>: a rotazioni alterne uno \u00e8 di spinta (progressione piena) e l\u2019altro di tecnica (\u221210%, 3 serie), poi si scambiano. Fasi 2/2/2/1 rotazioni con <b>range reali</b> sulle 4 alzate principali: accumulo base 6\u20138 \u2192 accumulo+ 5\u20137 \u2192 intensificazione 4\u20136 \u2192 deload. Nel deload la modalit\u00e0 si sceglie alla prima seduta e vale per tutta la rotazione: <b>A</b> (predefinita) 85% del carico, met\u00e0 delle serie, ripetizioni al minimo del range, recupero max 120 s; <b>B</b> 60% del carico, 2 serie, recupero max 90 s. Tra le fasi il peso resta e il range scende; dopo il deload si riparte a 6\u20138 con \u22127%. Doppia progressione con peso obiettivo proposto.<br><br><b>Fuori dalla palestra.</b> Cardio: bici casa\u2013lavoro tutti i giorni, 20\u201325 min a tratta, ritmo <b>facile</b> (respiro da conversazione; in salita rapporto agile): \u00e8 la base aerobica, ~5 h/settimana. Facoltativo 1\u00d7/settimana, in un giorno senza pesi: un ritorno intenso con 3\u20134 ripetute in salita. Non spingere al limite nei tragitti quotidiani.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b> \u00b7 '+info.phase.name+' (rot. '+info.rotInMacro+'/7).</div>';
+    +'<div class="pg-info">Ciclo a sedute, 4 template che ruotano: Lower A \u2192 Upper A \u2192 Lower B \u2192 Upper B. Squat (Lower A) e stacco (Lower B) sono settimanali fissi con <b>pendolo</b>: a rotazioni alterne uno \u00e8 di spinta (progressione piena) e l\u2019altro di tecnica (\u221210%, 3 serie), poi si scambiano. Fasi 2/2/2/1 rotazioni con <b>range reali</b> sulle 4 alzate principali: accumulo base 6\u20138 \u2192 accumulo+ 5\u20137 \u2192 intensificazione 4\u20136 \u2192 deload. Nel deload la modalit\u00e0 si sceglie alla prima seduta e vale per tutta la rotazione: <b>A</b> (predefinita) 85% del carico, met\u00e0 delle serie, ripetizioni al minimo del range, recupero max 120 s; <b>B</b> 60% del carico, 2 serie, recupero max 90 s. Tra le fasi il peso resta e il range scende; dopo il deload si riparte a 6\u20138 con \u22127%. Doppia progressione con peso obiettivo proposto.<br><br><b>Rientro dopo un\u2019assenza.</b> Da 7 giorni senza sedute l\u2019app propone un rientro graduale, con ripetizioni al minimo del range e ciclo fermo: <b>L1</b> (7-13 giorni) 1 rotazione al 90%, ripresa al 100%; <b>L2</b> (14-27) 1 rotazione all\u201980%, ripresa al 95%; <b>L3</b> (28-55) 2 rotazioni al 70 e 85%, ripresa al 90%; <b>L4</b> (56 o pi\u00f9) 3 rotazioni al 60, 75 e 90%, ripresa all\u201985%. Con L3 e L4, o se si era nel deload, si riparte da un nuovo macrociclo. Per <b>fastidio o infortunio</b> (dalle Impostazioni) le rotazioni sono almeno 2, e squat, stacco e RDL seguono una scala propria dal 50% al 90%: sale di 10 punti solo se il mattino dopo era tutto come prima, e prosegue anche a rientro finito.<br><br><b>Fuori dalla palestra.</b> Cardio: bici casa\u2013lavoro tutti i giorni, 20\u201325 min a tratta, ritmo <b>facile</b> (respiro da conversazione; in salita rapporto agile): \u00e8 la base aerobica, ~5 h/settimana. Facoltativo 1\u00d7/settimana, in un giorno senza pesi: un ritorno intenso con 3\u20134 ripetute in salita. Non spingere al limite nei tragitti quotidiani.<br><br>Ora: <b style="color:var(--acc)">'+TEMPLATES[info.tplKey].name+'</b> \u00b7 '+posText()+'.</div>';
   ['lowerA','upperA','lowerB','upperB'].forEach(k=>{
     const t=TEMPLATES[k];
     html+='<div class="pg"><div class="pg-nm">'+t.name+'<span>'+t.focus+'</span></div>';
@@ -881,8 +1068,11 @@ function showView(v){
 }
 
 function openSettings(){
-  const info=infoFor(cfg.done);
-  document.getElementById('ss-pos').innerHTML='Posizione: <b>'+TEMPLATES[info.tplKey].name+'</b><br>'+info.phase.name+' · rotazione '+info.rotInMacro+'/7 · seduta n. '+(cfg.done+1);
+  const info=buildCurrent().info,r=cfg.ret;
+  document.getElementById('ss-pos').innerHTML='Posizione: <b>'+TEMPLATES[info.tplKey].name+'</b><br>'+posText()+' · '+(r?'seduta di rientro '+(r.n+1)+'/'+retTotal(r):'seduta n. '+(cfg.done+1));
+  const none=!SESS().length,started=deloadStarted();
+  document.getElementById('ret-inj').disabled=none||started;
+  document.getElementById('ret-inj-msg').textContent=none?'disponibile dopo la prima seduta registrata':(started?'non disponibile: la seduta in corso ha serie spuntate':'');
   document.getElementById('sk').value=(cfg.sync&&cfg.sync.key)||'';
   document.getElementById('sb').value=(cfg.sync&&cfg.sync.binId)||'';
   document.getElementById('ytc').value=(cfg&&cfg.ytChannel)||'';
@@ -918,7 +1108,7 @@ async function syncDown(){
     const d=j.record;if(!d||!d.cfg){ssMsg('✗ dati non validi','var(--red)');return;}
     if(!confirm('Sovrascrivere i dati locali?'))return;
     cfg=d.cfg;cfg.sync={key:p.key,binId:p.binId};saveCfg();
-    LS.s(KSE,d.sessions||[]);LS.s(KA,{idx:cfg.done,data:{}});
+    LS.s(KSE,d.sessions||[]);resetDraft();
     applyTheme(cfg.theme||'light');ssMsg('✓ scaricato','var(--grn)');closeSettings();renderToday();
   }catch(e){ssMsg('✗ errore di rete','var(--red)');}
 }
@@ -943,7 +1133,7 @@ function exportData(){
 }
 function importData(e){
   const f=e.target.files[0];if(!f)return;const r=new FileReader();
-  r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(!d.cfg)throw 0;if(!confirm('Importare e sovrascrivere i dati attuali?')){e.target.value='';return;}cfg=d.cfg;saveCfg();LS.s(KSE,d.sessions||[]);LS.s(KA,{idx:cfg.done,data:{}});applyTheme(cfg.theme||'light');ssMsg('✓ importato','var(--grn)');closeSettings();renderToday();}catch(err){ssMsg('✗ file non valido','var(--red)');}e.target.value='';};
+  r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(!d.cfg)throw 0;if(!confirm('Importare e sovrascrivere i dati attuali?')){e.target.value='';return;}cfg=d.cfg;saveCfg();LS.s(KSE,d.sessions||[]);resetDraft();applyTheme(cfg.theme||'light');ssMsg('✓ importato','var(--grn)');closeSettings();renderToday();}catch(err){ssMsg('✗ file non valido','var(--red)');}e.target.value='';};
   r.readAsText(f);
 }
 
@@ -961,7 +1151,14 @@ if(window.visualViewport){
       if(kb>60)r.style.bottom=(kb+8)+'px';else r.style.bottom='';};
     vv.addEventListener('resize',fix);vv.addEventListener('scroll',fix);})();
 }
+let shownDay=null;
+function refreshOnNewDay(){
+  if(document.hidden||!cfg||shownDay===today())return;
+  if(document.getElementById('v-today').classList.contains('hidden')||document.getElementById('focus').classList.contains('fc-open'))return;
+  renderToday();
+}
 function init(){
+  if(document.addEventListener)document.addEventListener('visibilitychange',refreshOnNewDay);
   if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(function(){});}catch(e){}}
   applyTheme((cfg&&cfg.theme)?cfg.theme:'light');
   if(cfg&&!cfg.ytChannel){cfg.ytChannel='Jeff Nippard';saveCfg();}

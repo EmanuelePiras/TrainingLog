@@ -417,4 +417,463 @@ test('nessun esercizio oltre 12 ripetizioni', () => {
   for (let d = 0; d < 28; d++) a.json('buildSession(' + d + ').ex').forEach(e => assert.ok(e.hi <= 12, e.id + ' hi ' + e.hi + ' alla seduta ' + d));
 });
 
+// ---- Rientro graduale (data odierna controllata, dati fittizi) ----
+const setDay = (a, day) => a.ev('(()=>{const R=globalThis.__RD||(globalThis.__RD=Date);const t=new R("' + day + 'T09:00:00").getTime();' +
+  'globalThis.Date=class extends R{constructor(...x){if(x.length)super(...x);else super(t);}static now(){return t;}};})()');
+const plus = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const D0 = '2026-03-20'; // il periodo successivo comprende il cambio dell'ora di fine marzo
+// Storico: una seduta piena per ciascuna scheda, serie 1 a 100 kg, top non chiuso. dates[3] e' l'ultima seduta.
+const IDS = {
+  lowerA: ['squat', 'hack', 'rdl', 'calfstand'], upperA: ['bench', 'rowdb', 'dip', 'curlinc', 'crunchcable'],
+  lowerB: ['deadlift', 'bss', 'legcurlpron', 'calfseat'], upperB: ['ohp', 'pullup', 'inclinedb', 'rowcs', 'lateral', 'facepull', 'dragonflag']
+};
+const ROTK = ['lowerA', 'upperA', 'lowerB', 'upperB'];
+const hist4 = (phase, last) => ROTK.map((k, i) => Object.assign(S(i, k, phase || 'Accumulo base',
+  IDS[k].map(id => E(id, [[100, 6], [100, 6], [100, 6], [100, 6]]))), { date: plus(last || D0, i - 3) }));
+const away = (days, done, extra, phase) => {
+  const a = app(done === undefined ? 4 : done, hist4(phase), extra);
+  setDay(a, plus(D0, days));
+  a.ev('renderToday()');
+  return a;
+};
+const html = a => a.el('v-today').innerHTML;
+const cfgOf = a => JSON.parse(a.storage.getItem('tt_cfg'));
+const curT = (a, id) => a.json('targetFor(cur.ex.find(e=>e.id==="' + id + '"),cur.info)');
+const curE = (a, id) => a.json('cur.ex.find(e=>e.id==="' + id + '")');
+// Completa la seduta corrente ai pesi proposti, con le ripetizioni minime (o quelle indicate).
+const doSession = (a, day, reps) => {
+  if (day) setDay(a, day);
+  a.ev('renderToday()');
+  allRows(a);
+  a.ev('(()=>{const d=getActiveRef().data;cur.ex.forEach(e=>d[e.id].forEach(r=>{if(r.w==="")r.w=50;r.r=' + (reps || 'e.lo') + ';r.done=true;}));})()');
+  a.ev('completeSession()');
+  a.ev('renderToday()');
+  return a.json('SESS()').pop();
+};
+const near = (x, y, m) => assert.ok(Math.abs(x - y) < 1e-9, m + ': ' + x + ' invece di ' + y);
+
+test('rientro: soglie dei giorni di assenza', () => {
+  [[6, null], [7, 1], [13, 1], [14, 2], [27, 2], [28, 3], [55, 3], [56, 4], [200, 4]].forEach(([d, lv]) => {
+    const a = away(d);
+    const p = a.json('retProposal()');
+    if (lv === null) { assert.strictEqual(p, null); assert.ok(!/acceptReturn/.test(html(a))); }
+    else {
+      assert.deepStrictEqual([p.days, p.lv], [d, lv], d + ' giorni');
+      assert.ok(html(a).includes(d + ' giorni') && /acceptReturn/.test(html(a)) && /declineReturn/.test(html(a)) && /pickRetLevel\(4\)/.test(html(a)));
+    }
+  });
+});
+
+test('rientro: nessuna proposta senza storico o a seduta iniziata', () => {
+  const a = app(0); setDay(a, '2026-12-01'); a.ev('renderToday()');
+  assert.strictEqual(a.json('retProposal()'), null);
+  a.ev('startInjuryReturn()');
+  assert.ok(!cfgOf(a).ret);
+  const b = away(20); allRows(b);
+  b.ev('getActiveRef().data.hack[0].done=true;LS.s(KA,getActiveRef())'); b.ev('renderToday()');
+  assert.strictEqual(b.json('retProposal()'), null);
+  b.ev('startReturn(2,"pausa")'); b.ev('startInjuryReturn()');
+  assert.ok(!cfgOf(b).ret);
+});
+
+test('rientro: la data odierna e\' quella locale anche poco dopo mezzanotte', () => {
+  const a = app(0);
+  assert.strictEqual(a.ev('fmt(new Date(2026,6,10,0,30))'), '2026-07-10');
+  assert.strictEqual(a.ev('daysBetween("2026-03-28","2026-03-30")'), 2);
+  assert.strictEqual(a.ev('daysBetween("2026-10-24","2026-10-26")'), 2);
+});
+
+test('rientro: pesi, serie e ripetizioni di ogni livello (pausa e fastidio)', () => {
+  const plan = {
+    pausa: { 1: [[0.9, 0]], 2: [[0.8, 2]], 3: [[0.7, 2], [0.85, 3]], 4: [[0.6, 2], [0.75, 3], [0.9, 3]] },
+    fastidio: { 1: [[0.9, 2], [0.9, 3]], 2: [[0.8, 2], [0.9, 3]], 3: [[0.7, 2], [0.85, 3]], 4: [[0.6, 2], [0.75, 3], [0.9, 3]] }
+  };
+  const res = { 1: 1, 2: 0.95, 3: 0.9, 4: 0.85 };
+  Object.keys(plan).forEach(kind => [1, 2, 3, 4].forEach(lv => {
+    const a = away(1); // livello scelto a mano
+    a.ev('startReturn(' + lv + ',"' + kind + '")');
+    const rots = plan[kind][lv];
+    for (let n = 0; n < rots.length * 4; n++) {
+      const [pct, maxSets] = rots[Math.floor(n / 4)], tag = kind + ' L' + lv + ' seduta ' + n;
+      assert.strictEqual(a.ev('cur.info.phase.name'), 'Rientro', tag);
+      assert.strictEqual(a.ev('cur.info.tplKey'), ROTK[n % 4], tag);
+      const tpl = a.json('TEMPLATES[cur.info.tplKey].ex()');
+      a.json('cur.ex').forEach((e, i) => {
+        const t = tpl[i], lo = t.main ? 6 : t.lo;
+        assert.deepStrictEqual([e.lo, e.hi, e.rest, !!e.tech], [lo, lo, t.rest, false], tag + ' ' + e.id);
+        assert.strictEqual(e.sets, maxSets ? Math.min(t.sets, maxSets) : t.sets - 1, tag + ' ' + e.id + ' serie');
+        const p = kind === 'fastidio' && ['squat', 'deadlift', 'rdl'].includes(e.id) ? 0.5 : pct;
+        assert.strictEqual(curT(a, e.id).w, a.ev('roundLoad(100*' + p + ',"' + e.equip + '")'), tag + ' ' + e.id + ' peso');
+      });
+      const s = doSession(a, plus(D0, 1));
+      assert.strictEqual(s.phase, 'Rientro');
+      s.entries.forEach(e => near(e.ret, kind === 'fastidio' && ['squat', 'deadlift', 'rdl'].includes(e.id) ? Math.min(0.95, res[lv]) : res[lv], tag + ' ret ' + e.id));
+    }
+    assert.ok(!cfgOf(a).ret, 'rientro concluso');
+    assert.strictEqual(a.ev('cfg.done'), lv >= 3 ? 28 : 4);
+  }));
+});
+
+test('rientro: riscaldamento mantenuto, testata senza fase, RIR, spinta e modalita\' di deload', () => {
+  const a = away(14, 24);
+  a.ev('acceptReturn()');
+  const h = html(a).split('class="led"')[0];
+  assert.ok(/Rientro/.test(h) && /rot\. 1\/1/.test(h) && /80%/.test(h));
+  assert.ok(!/RIR|spinta|setDeloadMode|Accumulo|Deload/.test(h));
+  focusOn(a, 'squat');
+  assert.ok(/risc\. /.test(a.el('fc-body').innerHTML));
+  a.ev('openSettings()'); a.ev('renderProgram()');
+  assert.ok(/Rientro L2.*rotazione 1\/1.*80%/.test(a.el('ss-pos').innerHTML));
+  assert.ok(/Ora: .*Rientro L2/.test(a.el('v-program').innerHTML));
+});
+
+test('rientro: scelta di un altro livello', () => {
+  const a = away(30);
+  a.ev('pickRetLevel(2)');
+  assert.ok(/L2: 1 rotazione/.test(html(a)));
+  a.ev('acceptReturn()');
+  assert.strictEqual(cfgOf(a).ret.lv, 2);
+  assert.strictEqual(a.ev('cfg.done'), 4);
+  assert.ok(!/acceptReturn/.test(html(a)), 'nessuna nuova proposta subito dopo l\'avvio');
+});
+
+test('rientro: rifiuto della proposta fino a una seduta nuova', () => {
+  const a = away(10);
+  a.ev('declineReturn()');
+  assert.strictEqual(cfgOf(a).retNo, D0);
+  assert.ok(!/acceptReturn/.test(html(a)));
+  setDay(a, plus(D0, 40)); a.ev('renderToday()');
+  assert.strictEqual(a.json('retProposal()'), null);
+  assert.strictEqual(curT(a, 'hack').w, 100, 'carico pieno');
+  const s = doSession(a);
+  assert.strictEqual(s.phase, 'Accumulo base');
+  assert.ok(!('ret' in s.entries[0]));
+  setDay(a, plus(D0, 47)); a.ev('renderToday()');
+  assert.strictEqual(a.json('retProposal()').lv, 1);
+});
+
+test('rientro: ciclo fermo e ripresa dalla stessa scheda', () => {
+  const a = away(14, 6);
+  a.ev('acceptReturn()');
+  ['lowerB', 'upperB', 'lowerA', 'upperA'].forEach((k, i) => {
+    assert.strictEqual(a.ev('cur.info.tplKey'), k);
+    assert.strictEqual(a.ev('cfg.done'), 6);
+    doSession(a, plus(D0, 14 + i));
+  });
+  assert.ok(!cfgOf(a).ret);
+  assert.strictEqual(a.ev('cfg.done'), 6);
+  assert.strictEqual(a.ev('cur.info.phase.name'), 'Accumulo base');
+  assert.strictEqual(a.ev('cur.info.tplKey'), 'lowerB');
+});
+
+test('rientro: salto al nuovo macrociclo con L3, L4 e nel Deload', () => {
+  [[28, 10, 28], [56, 10, 28], [28, 28, 28], [56, 30, 56], [28, 0, 0], [7, 24, 28], [14, 27, 28], [7, 23, 23], [14, 28, 28]].forEach(([d, from, to]) => {
+    const a = away(d, from);
+    a.ev('acceptReturn()');
+    assert.strictEqual(a.ev('cfg.done'), to, d + ' giorni da ' + from);
+    assert.strictEqual(a.ev('cur.info.phase.name'), 'Rientro');
+    a.ev('cancelReturn()');
+    assert.strictEqual(a.ev('cfg.done'), from, 'annullato da ' + from);
+  });
+});
+
+test('rientro: bozza rigenerata all\'avvio, per ogni seduta, all\'annullamento e alla fine', () => {
+  const a = away(14); allRows(a);
+  const w = () => { allRows(a); return a.ev('getActiveRef().data.hack[0].w'); };
+  assert.strictEqual(w(), 100);
+  a.ev('acceptReturn()');
+  assert.strictEqual(w(), 80);
+  assert.strictEqual(a.ev('getActiveRef().data.hack.length'), 2);
+  a.ev('cancelReturn()');
+  assert.strictEqual(w(), 100);
+  a.ev('acceptReturn()');
+  const keys = new Set();
+  for (let i = 0; i < 4; i++) {
+    allRows(a);
+    keys.add(JSON.parse(a.storage.getItem('tt_active')).idx);
+    doSession(a, plus(D0, 14 + i));
+  }
+  assert.strictEqual(keys.size, 4);
+  assert.strictEqual(JSON.parse(a.storage.getItem('tt_active')).idx, 4);
+  assert.strictEqual(w(), 95);
+});
+
+test('rientro: termina dopo la prima seduta, con conferma e senza serie spuntate', () => {
+  const a = away(14);
+  a.ev('acceptReturn()');
+  assert.ok(/cancelReturn/.test(html(a)) && !/endReturn/.test(html(a)));
+  a.ev('endReturn()'); assert.ok(cfgOf(a).ret, 'nessun termine a zero sedute');
+  doSession(a);
+  assert.ok(!/cancelReturn/.test(html(a)) && /endReturn/.test(html(a)));
+  a.ev('cancelReturn()'); assert.ok(cfgOf(a).ret, 'nessun annullamento dopo la prima');
+  a.answers.push(false); a.ev('endReturn()'); assert.ok(cfgOf(a).ret, 'conferma rifiutata');
+  allRows(a); a.ev('getActiveRef().data.bench[0].done=true;LS.s(KA,getActiveRef())'); a.ev('renderToday()');
+  assert.ok(!/endReturn/.test(html(a)));
+  a.ev('endReturn()'); assert.ok(cfgOf(a).ret);
+  a.ev('getActiveRef().data.bench[0].done=false;LS.s(KA,getActiveRef())'); a.ev('endReturn()');
+  assert.ok(!cfgOf(a).ret);
+  assert.strictEqual(a.ev('cfg.done'), 4);
+  assert.strictEqual(curT(a, 'hack').w, 95);
+});
+
+test('rientro: ripresa alla percentuale prevista, poi progressione normale', () => {
+  const a = away(30);
+  a.ev('acceptReturn()');
+  for (let i = 0; i < 8; i++) doSession(a, plus(D0, 30 + i));
+  assert.strictEqual(a.ev('cfg.done'), 28);
+  assert.ok(!curE(a, 'squat').tech === (a.ev('cur.info.heavy') === 'squat'));
+  let t = curT(a, 'hack');
+  assert.deepStrictEqual([t.w, t.reason], [90, 'ripresa dopo rientro, 90%']);
+  doSession(a, plus(D0, 38), 'e.hi');
+  for (let i = 0; i < 3; i++) doSession(a, plus(D0, 39 + i));
+  t = curT(a, 'hack');
+  assert.strictEqual(t.w, 92, 'progressione normale');
+  assert.ok(/serie 1 al top/.test(t.reason));
+});
+
+const RE = (id, w, ret) => Object.assign(E(id, [[w, 6], [w, 6]]), { ret });
+test('rientro: ripresa senza -7%, nuova fase o incremento; tecnica e deload', () => {
+  const top = [[100, 6], [100, 6], [100, 6], [100, 6]];
+  const h = (ph, ret) => [S(0, 'lowerA', ph, [E('squat', top)]), S(0, 'lowerA', 'Rientro', [RE('squat', 80, 0.95)]), S(0, 'lowerA', 'Rientro', [RE('squat', 90, ret)])];
+  assert.strictEqual(target(app(56, h('Intensificazione', 0.95)), 56, 'squat').w, 95, 'niente -7%');
+  assert.strictEqual(target(app(8, h('Accumulo base', 0.95)), 8, 'squat').w, 95, 'niente nuova fase');
+  assert.strictEqual(target(app(8, h('Accumulo base', 0.85)), 8, 'squat').w, 85, 'ret piu\' basso');
+  const t = target(app(4, h('Accumulo base', 0.9)), 4, 'squat');
+  assert.strictEqual(t.w, 81, 'tecnica -10%');
+  assert.ok(/^ripresa dopo rientro, 90%/.test(t.reason));
+  assert.strictEqual(target(app(24, h('Intensificazione', 0.9)), 24, 'squat').w, 85, 'deload sul riferimento');
+  assert.strictEqual(target(app(4, [S(0, 'lowerA', 'Accumulo base', [E('hack', [[60, 8], [60, 8], [60, 8]])]), S(0, 'lowerA', 'Rientro', [RE('hack', 54, 1)])]), 4, 'hack').w, 60, 'nessun incremento');
+});
+
+test('rientro: esercizio con sole entry di rientro o senza storico', () => {
+  const a = app(4, [S(0, 'lowerA', 'Rientro', [RE('hack', 40, 0.9)]), S(0, 'lowerA', 'Rientro', [RE('hack', 45, 0.9)])]);
+  assert.strictEqual(target(a, 4, 'hack').w, 45);
+  assert.strictEqual(target(a, 4, 'rdl').w, null);
+  assert.ok(/^prima volta/.test(target(a, 4, 'rdl').reason));
+});
+
+test('rientro: nuova assenza, si riparte dal livello piu\' alto o si prosegue', () => {
+  const a = away(14);
+  a.ev('acceptReturn()');
+  doSession(a, plus(D0, 14));
+  setDay(a, plus(D0, 20)); a.ev('renderToday()');
+  assert.strictEqual(a.json('retProposal()'), null, '6 giorni');
+  setDay(a, plus(D0, 21)); a.ev('renderToday()');
+  const p = a.json('retProposal()');
+  assert.deepStrictEqual([p.lv, p.again], [2, true], 'resta il livello in corso');
+  a.ev('declineReturn()');
+  assert.strictEqual(cfgOf(a).ret.n, 1);
+  assert.strictEqual(a.json('retProposal()'), null);
+  doSession(a, plus(D0, 22));
+  setDay(a, plus(D0, 22 + 30)); a.ev('renderToday()');
+  assert.strictEqual(a.json('retProposal()').lv, 3);
+  a.ev('acceptReturn()');
+  const c = cfgOf(a);
+  assert.deepStrictEqual([c.ret.lv, c.ret.kind, c.ret.n, c.done], [3, 'pausa', 0, 28]);
+  a.ev('cancelReturn()');
+  assert.strictEqual(a.ev('cfg.done'), 4, 'stato prima del primo avvio');
+});
+
+test('rientro: avviato ma mai iniziato, nuova proposta dopo 7 giorni dall\'avvio', () => {
+  const a = away(10);
+  a.ev('acceptReturn()');
+  setDay(a, plus(D0, 16)); a.ev('renderToday()');
+  assert.strictEqual(a.json('retProposal()'), null);
+  setDay(a, plus(D0, 17)); a.ev('renderToday()');
+  assert.strictEqual(a.json('retProposal()').lv, 2);
+});
+
+test('rientro: nuova assenza nel tipo fastidio, la scala riparte dal 50%', () => {
+  const a = away(2);
+  a.ev('startInjuryReturn()');
+  assert.deepStrictEqual([cfgOf(a).ret.lv, cfgOf(a).ret.kind], [1, 'fastidio']);
+  doSession(a, plus(D0, 2));
+  setDay(a, plus(D0, 9)); a.ev('answerAsk(true)');
+  assert.strictEqual(cfgOf(a).lad.pct.squat, 60);
+  a.ev('acceptReturn()');
+  const c = cfgOf(a);
+  assert.deepStrictEqual([c.ret.kind, c.ret.lv, c.ret.n, c.lad.pct.squat, c.lad.pct.rdl], ['fastidio', 1, 0, 50, 50]);
+  a.ev('cancelReturn()');
+  assert.ok(!cfgOf(a).lad && !cfgOf(a).ask && !cfgOf(a).ret);
+});
+
+test('fastidio durante un rientro in corso: vale il livello piu\' alto', () => {
+  const a = away(60);
+  a.ev('acceptReturn()');
+  doSession(a, plus(D0, 60));
+  setDay(a, plus(D0, 61)); a.ev('startInjuryReturn()');
+  assert.deepStrictEqual([cfgOf(a).ret.lv, cfgOf(a).ret.kind, cfgOf(a).ret.n], [4, 'fastidio', 0]);
+  assert.strictEqual(cfgOf(a).lad.ret, 0.85);
+});
+
+const LAD = (sq, dl, rdl, ret) => ({ lad: { pct: { squat: sq, deadlift: dl, rdl }, ret: ret || 0.95 } });
+test('scala: domanda dal giorno dopo, salvata, con si\', no e nessuna risposta', () => {
+  const Q = 'Il mattino dopo era tutto come prima?';
+  const a = app(4, hist4(), LAD(50, 50, 50));
+  setDay(a, plus(D0, 1));
+  doSession(a);
+  assert.ok(!html(a).includes(Q), 'non lo stesso giorno');
+  assert.deepStrictEqual(cfgOf(a).ask.ids.sort(), ['rdl', 'squat']);
+  // riapertura dell'app
+  const b = load(FILE, { storage: { tt_cfg: cfgOf(a), tt_sessions: a.json('SESS()') } });
+  setDay(b, plus(D0, 2)); b.ev('renderToday()');
+  assert.ok(html(b).includes(Q));
+  b.ev('answerAsk(true)');
+  assert.deepStrictEqual(cfgOf(b).lad.pct, { squat: 60, deadlift: 50, rdl: 60 });
+  assert.ok(!html(b).includes(Q));
+  setDay(a, plus(D0, 2)); a.ev('answerAsk(false)');
+  assert.deepStrictEqual(cfgOf(a).lad.pct, { squat: 50, deadlift: 50, rdl: 50 });
+  assert.ok(!cfgOf(a).ask);
+  doSession(a); // Upper A: nessun esercizio in scala
+  assert.ok(!cfgOf(a).ask);
+  doSession(a, plus(D0, 3)); // Lower B: stacco, nessuna risposta
+  doSession(a, plus(D0, 4));
+  assert.ok(html(a).includes(Q), 'domanda ancora in sospeso');
+  doSession(a, plus(D0, 5)); // Lower A
+  assert.deepStrictEqual(cfgOf(a).lad.pct, { squat: 50, deadlift: 50, rdl: 50 });
+  assert.deepStrictEqual(cfgOf(a).ask.ids.sort(), ['rdl', 'squat']);
+});
+
+test('scala: la risposta aggiorna la bozza gia\' generata', () => {
+  const a = app(4, hist4(), Object.assign(LAD(50, 50, 50), { ask: { date: D0, ids: ['squat', 'rdl'] } }));
+  setDay(a, plus(D0, 1)); a.ev('renderToday()'); allRows(a);
+  assert.strictEqual(a.ev('getActiveRef().data.squat[0].w'), 50);
+  a.ev('answerAsk(true)'); allRows(a);
+  assert.strictEqual(a.ev('getActiveRef().data.squat[0].w'), 60);
+});
+
+test('scala: con un si\' al 90% l\'esercizio esce, poi ripresa al 95%', () => {
+  const a = app(4, hist4(), LAD(90, 90, 80));
+  doSession(a, plus(D0, 1));
+  setDay(a, plus(D0, 2)); a.ev('answerAsk(true)');
+  assert.deepStrictEqual(cfgOf(a).lad.pct, { deadlift: 90, rdl: 90 });
+  const t = target(a, 8, 'squat');
+  assert.strictEqual(t.w, 95);
+  const b = app(4, hist4(), { lad: { pct: { rdl: 90 }, ret: 0.95 }, ask: { date: D0, ids: ['rdl'] } });
+  setDay(b, plus(D0, 1)); b.ev('renderToday()'); b.ev('answerAsk(true)');
+  assert.ok(!('lad' in cfgOf(b)));
+});
+
+test('scala: prosegue dopo la fine del rientro, gli altri esercizi tornano al ciclo', () => {
+  const a = away(3, 0);
+  a.ev('startInjuryReturn()');
+  for (let i = 0; i < 8; i++) doSession(a, plus(D0, 3 + i));
+  assert.ok(!cfgOf(a).ret);
+  assert.strictEqual(a.ev('cfg.done'), 0);
+  const sq = curE(a, 'squat'), rdl = curE(a, 'rdl'), hack = curE(a, 'hack');
+  assert.deepStrictEqual([sq.sets, sq.lo, sq.hi, !!sq.tech], [3, 6, 6, false]);
+  assert.deepStrictEqual([rdl.sets, rdl.lo, rdl.hi], [3, 8, 8]);
+  assert.deepStrictEqual([hack.sets, hack.lo, hack.hi], [3, 6, 8]);
+  assert.strictEqual(curT(a, 'squat').w, 50);
+  assert.strictEqual(curT(a, 'hack').w, 100);
+  const s = doSession(a, plus(D0, 11));
+  assert.strictEqual(s.phase, 'Accumulo base');
+  assert.strictEqual(s.entries.find(e => e.id === 'squat').ret, 0.95);
+  assert.ok(!('ret' in s.entries.find(e => e.id === 'hack')));
+  setDay(a, plus(D0, 12)); a.ev('answerAsk(true)');
+  assert.strictEqual(cfgOf(a).lad.pct.squat, 60);
+  assert.strictEqual(target(a, 16, 'squat').w, 60);
+  assert.ok(!exOf(a, 4, 'squat').tech, 'nessuna tecnica in scala');
+});
+
+test('scala nel deload: percentuale piu\' bassa e serie del deload', () => {
+  const chk = (lad, mode, sets, w) => {
+    const a = app(24, hist4('Intensificazione'), Object.assign(LAD(lad, 50, 50), mode === 'B' ? modeB(24) : {}));
+    assert.strictEqual(exOf(a, 24, 'squat').sets, sets);
+    assert.strictEqual(target(a, 24, 'squat').w, w, lad + ' ' + mode);
+  };
+  chk(90, 'A', 2, 85); chk(70, 'A', 2, 70); chk(80, 'B', 2, 60); chk(50, 'B', 2, 50);
+});
+
+test('scala attiva e rientro di tipo pausa: percentuale piu\' bassa, scala conservata', () => {
+  const a = away(60, 4, LAD(80, 50, 70));
+  a.ev('acceptReturn()');
+  assert.strictEqual(curT(a, 'squat').w, 60);
+  assert.strictEqual(cfgOf(a).lad.pct.squat, 80);
+  const s = doSession(a);
+  assert.strictEqual(s.entries.find(e => e.id === 'squat').ret, 0.85);
+  assert.ok(cfgOf(a).ask);
+  const b = away(60, 4, LAD(80, 50, 70));
+  b.ev('startInjuryReturn()');
+  assert.strictEqual(cfgOf(b).lad.pct.squat, 50);
+  b.ev('cancelReturn()');
+  assert.strictEqual(cfgOf(b).lad.pct.squat, 80, 'la scala precedente torna com\'era');
+});
+
+test('annulla ultima seduta: ripristina ciclo, rientro, scala e domanda', () => {
+  const a = away(3, 5);
+  a.ev('startInjuryReturn()');
+  const state = () => { const c = cfgOf(a); return { done: c.done, ret: c.ret, lad: c.lad, ask: c.ask }; };
+  const stack = [];
+  for (let i = 0; i < 9; i++) { // 8 sedute di rientro, compresa l'ultima, e una piena
+    setDay(a, plus(D0, 3 + i)); a.ev('renderToday()');
+    if (i % 3 === 0) a.ev('answerAsk(true)');
+    stack.push(state());
+    doSession(a);
+  }
+  assert.strictEqual(a.ev('cfg.done'), 6);
+  while (stack.length) {
+    a.ev('undoLast()');
+    assert.deepStrictEqual(state(), stack.pop());
+  }
+  assert.strictEqual(a.ev('cfg.done'), 5);
+  assert.strictEqual(a.json('SESS()').length, 4);
+});
+
+test('annulla: sedute esistenti senza dati di ripristino', () => {
+  const a = away(1, 4);
+  a.ev('undoLast()');
+  assert.strictEqual(a.ev('cfg.done'), 3);
+  const b = away(30, 10);
+  b.ev('acceptReturn()'); b.ev('undoLast()');
+  assert.strictEqual(b.ev('cfg.done'), 9);
+  assert.ok(!cfgOf(b).ret);
+});
+
+test('modifica dallo Storico: conserva tech e ret', () => {
+  const a = app(8, [S(0, 'lowerA', 'Rientro', [Object.assign(E('squat', [[80, 6]], true), { ret: 0.95 }), E('hack', [[60, 8]])])]);
+  a.ev('openEditSession(0)'); a.ev('updateEditSet(0,0,"w","82")'); a.ev('saveEditSession()');
+  const e = a.json('SESS()[0].entries');
+  assert.deepStrictEqual([e[0].tech, e[0].ret, e[0].sets[0].w], [true, 0.95, 82]);
+  assert.deepStrictEqual([e[1].tech, 'ret' in e[1]], [false, false]);
+});
+
+test('modifica dallo Storico: esercizio aggiunto a una seduta di rientro ha ret; etichetta Rientro', () => {
+  const a = away(14);
+  a.ev('acceptReturn()');
+  doSession(a);
+  a.ev('(()=>{const s=SESS();s[4].entries=s[4].entries.filter(e=>e.id!=="hack");LS.s(KSE,s);})()');
+  a.ev('openEditSession(4)'); a.ev('addEditExercise("hack")');
+  a.ev('updateEditSet(3,0,"w","80")'); a.ev('updateEditSet(3,0,"r","6")'); a.ev('saveEditSession()');
+  assert.strictEqual(a.json('SESS()[4].entries').find(e => e.id === 'hack').ret, 0.95);
+  assert.strictEqual((a.el('v-history').innerHTML.match(/ret-tag">Rientro/g) || []).length, 1);
+});
+
+test('esporta e importa conservano i nuovi campi', () => {
+  const a = away(3);
+  a.ev('startInjuryReturn()'); doSession(a);
+  a.ev('globalThis.__out=null;Blob=function(p){__out=p[0];}'); a.ev('exportData()');
+  const out = JSON.parse(a.ev('__out'));
+  const b = app(0);
+  b.ev('globalThis.FileReader=function(){this.readAsText=f=>this.onload({target:{result:f}});}');
+  b.ev('importData({target:{files:[' + JSON.stringify(JSON.stringify(out)) + '],value:""}})');
+  assert.deepStrictEqual(cfgOf(b), cfgOf(a));
+  assert.deepStrictEqual(b.json('SESS()'), a.json('SESS()'));
+  ['ret', 'lad', 'ask'].forEach(k => assert.ok(cfgOf(b)[k], k));
+  assert.strictEqual(b.ev('cur.info.phase.name'), 'Rientro');
+});
+
+test('dati esistenti senza i nuovi campi: nessuna modifica e bozza conservata', () => {
+  const act = { idx: 4, data: { squat: [{ w: 77, r: 5, done: true }] } };
+  const a = load(FILE, { storage: { tt_cfg: CFG(4), tt_sessions: hist4(), tt_active: act } });
+  setDay(a, plus(D0, 2)); a.ev('renderToday()'); a.ev('renderHistory()'); a.ev('renderProgram()'); a.ev('openSettings()');
+  assert.deepStrictEqual(cfgOf(a), CFG(4));
+  assert.deepStrictEqual(JSON.parse(a.storage.getItem('tt_active')), act);
+  assert.ok(!/Rientro/.test(html(a)));
+});
+
+test('nessun trattino lungo nei testi dell\'app', () => {
+  assert.ok(!require('./harness').appSource(FILE).includes('\u2014'));
+});
+
 module.exports = T;

@@ -17,7 +17,7 @@ Repository pubblico con due app web per registrare gli allenamenti. Ogni app è 
 Non inserire mai nei file, nei commit o nei messaggi: chiavi API, token, password, ID di bin, né dati personali o di salute di nessuno (età, peso corporeo, patologie, nomi di terzi). Per i test usare solo dati fittizi.
 
 ## Regole del programma: training_mobile.html
-- Il ciclo conta le sedute completate, non i giorni: saltare giorni non cambia nulla. Rotazione: Lower A, Upper A, Lower B, Upper B.
+- Il ciclo conta le sedute completate, non i giorni: fino a 6 giorni di assenza non cambia nulla, da 7 giorni in su l'app propone un rientro graduale (vedi sotto). Rotazione: Lower A, Upper A, Lower B, Upper B.
 - Macrociclo di 28 sedute (7 rotazioni): Accumulo base (2 rotazioni, range 6-8, 2 RIR), Accumulo+ (2 rotazioni, 5-7, 1-2 RIR), Intensificazione (2 rotazioni, 4-6, 1 RIR), Deload (1 rotazione, due modalità). I range per fase valgono solo per le quattro alzate principali (squat low bar, panca piana, stacco da terra, military press, marcate main: true). Gli accessori hanno range fissi.
 - Deload: la modalità si sceglie alla prima seduta della rotazione di deload, prima di spuntare serie, e vale per tutte e 4 le sedute (salvata in tt_cfg come deload: {macro, mode}, campo facoltativo; senza scelta vale A). A (predefinita): 85% del peso di riferimento, metà delle serie arrotondata per eccesso (4 e 3 diventano 2), ripetizioni al minimo del range, recupero massimo 120 s. B: 60% del peso di riferimento, 2 serie, recupero massimo 90 s. Nel deload non c'è pendolo né tecnica.
 - Pendolo squat/stacco: a rotazioni alterne uno dei due è di spinta (4 serie, progressione piena) e l'altro di tecnica (3 serie, -10% di carico).
@@ -27,6 +27,19 @@ Non inserire mai nei file, nei commit o nei messaggi: chiavi API, token, passwor
 - Volume di tirata: rematore manubrio e trazioni zavorrate a 4 serie; in Upper B, dopo l'inclinata 30° manubri, rematore con petto appoggiato su panca inclinata (3x8-10, 90 s, manubri).
 - Esercizi accoppiati con serie intercalate in un'unica sequenza: panca + rematore (4 serie ciascuno, serie alternate, recupero di 120 s dopo ogni serie) e alzate laterali + face pull (superset, recupero solo dopo la seconda).
 - Schema di riscaldamento sulle alzate principali, solo visuale e non registrato.
+
+### Rientro graduale dopo un'assenza (training_mobile.html)
+- Giorni di assenza: giorni di calendario tra l'ultima seduta in tt_sessions e oggi (data locale). Da 7 giorni, se nella seduta in corso non ci sono serie spuntate, renderToday() propone il livello, con possibilità di sceglierne un altro o di riprendere a carico pieno (in tal caso nessuna nuova proposta fino a una seduta nuova).
+- Livelli, percentuali sul peso di riferimento: L1 (7-13 giorni) 1 rotazione al 90%, una serie in meno, ripresa 100%; L2 (14-27) 1 rotazione all'80%, 2 serie, ripresa 95%; L3 (28-55) 2 rotazioni al 70% e 85%, ripresa 90%; L4 (56 o più) 3 rotazioni al 60%, 75% e 90%, ripresa 85%. In L3 e L4: 2 serie nella prima rotazione, massimo 3 dopo. Mai più serie del template. Ripetizioni fisse al minimo (6 per le alzate principali, lo del template per gli accessori), recuperi invariati, nessun RIR, pendolo o tecnica.
+- Durante il rientro cfg.done resta fermo e la scheda è ROT[(cfg.done + sedute di rientro completate) % 4]. Con L3, L4 o fase corrente Deload, all'avvio cfg.done passa al primo multiplo di 28 maggiore o uguale. La bozza in tt_active ha un idx diverso per ogni seduta di rientro (draftKey) e si rigenera con resetDraft() a ogni avvio, annullamento o termine.
+- "Annulla rientro" (zero sedute di rientro completate): torna allo stato prima del primo avvio, compresa un'eventuale scala già attiva. "Termina rientro" (dopo la prima): elimina cfg.ret, la scala resta.
+- Nuova assenza di 7 o più giorni durante un rientro (dall'ultima seduta o dall'avvio): si può ripartire da capo con il livello più alto tra quello in corso e quello dovuto ai giorni, stesso tipo; nel tipo fastidio la scala riparte dal 50%.
+- Progressione: le entry con ret non sono mai il riferimento. Se ce ne sono dopo il riferimento, il primo peso pieno è riferimento x il ret più basso, senza incremento, -7% o regola "nuova fase"; in tecnica anche -10%; nel Deload vale la percentuale di deload sul riferimento. Con sole entry ret si propone l'ultimo peso usato.
+- Tipo "fastidio o infortunio" (dalle Impostazioni, anche sotto i 7 giorni, che valgono L1): almeno 2 rotazioni (L1 90% e 90%, L2 80% e 90%, L3 e L4 invariati), 2 serie nella prima e massimo 3 dopo. Se un rientro è già in corso vale il livello più alto.
+- Scala di squat, deadlift e rdl nel tipo fastidio: dal 50% al 90% a passi di 10 punti. Dal giorno dopo una seduta con uno di questi esercizi l'app chiede "Il mattino dopo era tutto come prima?": sì +10 (al 90% esce dalla scala), no o nessuna risposta invariata. La scala prosegue dopo il rientro: massimo 3 serie, ripetizioni al minimo dell'accumulo base (6, RDL 8), nessuna tecnica. Con il Deload o con un rientro di tipo pausa vale la percentuale più bassa.
+- Campi facoltativi, da non rendere obbligatori (i dati senza questi campi restano validi):
+  - tt_cfg: ret {lv, kind: 'pausa' o 'fastidio', n, start, prev: {done, lad, ask}}; retNo (data dell'ultima seduta al rifiuto); lad {pct: {id: percentuale}, ret}; ask {date, ids}.
+  - tt_sessions: phase 'Rientro'; prev {done, ret, lad, ask} per "Annulla ultima seduta" (senza prev si annulla riducendo cfg.done di 1); nelle entry ret (1, 0.95, 0.90 o 0.85).
 
 ## Regole del programma: training_mobile_s.html
 - Allenamento in palestra con macchine e manubri. Nessun esercizio con bilanciere.
