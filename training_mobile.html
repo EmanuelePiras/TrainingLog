@@ -363,6 +363,28 @@ function stepFor(w,equip){
   if(equip==='dumbbell'){if(w<20)return 1;if(w<36)return 2;return 1;}
   return STEP[equip]||1;
 }
+// Pesi componibili con i dischi della palestra. Lato = dischi grandi (multipli di 5 kg) + SMALL: 0, uno o due piccoli diversi (1, 1.25, 2, 2.5 kg).
+// bar: sbarra da 20 kg e due lati; two: due lati senza sbarra; one: un solo lato. Senza load valgono i passi di stepFor.
+const SMALL=[0,1,1.25,2,2.25,2.5,3,3.25,3.5,3.75,4.5];
+const LOADS={bar:{base:20,sides:2},two:{base:0,sides:2},one:{base:0,sides:1}};
+const EPS=1e-6;
+// Peso componibile piu' vicino a x e non inferiore a min; a parita' di distanza il piu' basso.
+function nearLoad(x,load,min){
+  const L=LOADS[load],k0=Math.max(0,Math.floor((x-L.base)/L.sides/5)-1);
+  let best=null,bd=0;
+  for(let k=k0;k<k0+5;k++)SMALL.forEach(s=>{
+    const w=L.base+L.sides*(5*k+s),d=Math.abs(w-x);
+    if(w<min-EPS)return;
+    if(best===null||d<bd-EPS){best=w;bd=d;}
+  });
+  return best;
+}
+const r2=x=>Math.round(x*100)/100;
+// Peso scritto dall'utente: virgola o punto. Restituisce un numero, '' se vuoto, il testo com'e' se non valido.
+function numW(v){
+  const t=String(v==null?'':v).replace(',','.').trim();
+  return t===''?'':(isFinite(+t)?+t:v);
+}
 const MI=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
 const DI=['dom','lun','mar','mer','gio','ven','sab'];
 const YT_SVG='<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="2" y="5" width="20" height="14" rx="4" fill="#ff0033"/><path d="M10 8.5l5.5 3.5L10 15.5v-7z" fill="#fff"/></svg>';
@@ -371,33 +393,33 @@ const SYNC_SVG='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 const TEMPLATES={
   lowerA:{name:'Lower A',focus:'forza · quad-dominant',
     ex:b=>[
-      {id:'squat',main:true,name:'Squat low bar',sets:4,lo:4,hi:6,rest:210,equip:'barbell',yt:'low bar squat',note:'Schiena neutra, discesa controllata, recupero pieno tra le serie pesanti.'},
-      {id:'hack',name:'Hack squat',sets:3,lo:6,hi:8,rest:120,equip:'machine',yt:'hack squat',note:'Quad complementare allo squat, zero carico spinale. ROM completo.'},
-      {id:'rdl',name:'RDL bilanciere',sets:3,lo:8,hi:10,rest:120,equip:'barbell',yt:'romanian deadlift',note:'Femorali in allungamento. Flessione d\u2019anca, schiena piatta, bilanciere lungo le cosce. Moderato: fermati abbondante dal cedimento, non \u00e8 la giornata di carico sulla schiena.'},
-      {id:'calfstand',name:'Calf raise in piedi',sets:3,lo:10,hi:12,rest:60,equip:'machine',yt:'standing calf raise',note:'Gastrocnemio. ROM completo, pausa 1s in basso.'}
+      {id:'squat',main:true,name:'Squat low bar',sets:4,lo:4,hi:6,rest:210,equip:'barbell',load:'bar',yt:'low bar squat',note:'Schiena neutra, discesa controllata, recupero pieno tra le serie pesanti.'},
+      {id:'hack',name:'Hack squat',sets:3,lo:6,hi:8,rest:120,equip:'machine',load:'two',yt:'hack squat',note:'Quad complementare allo squat, zero carico spinale. ROM completo.'},
+      {id:'rdl',name:'RDL bilanciere',sets:3,lo:8,hi:10,rest:120,equip:'barbell',load:'bar',yt:'romanian deadlift',note:'Femorali in allungamento. Flessione d\u2019anca, schiena piatta, bilanciere lungo le cosce. Moderato: fermati abbondante dal cedimento, non \u00e8 la giornata di carico sulla schiena.'},
+      {id:'calfstand',name:'Calf raise in piedi',sets:3,lo:10,hi:12,rest:60,equip:'machine',load:'two',yt:'standing calf raise',note:'Gastrocnemio. ROM completo, pausa 1s in basso.'}
     ]},
   upperA:{name:'Upper A',focus:'forza · orizzontale (panca)',
     ex:b=>[
-      {id:'bench',main:true,name:'Panca piana',sets:4,lo:4,hi:6,rest:120,equip:'barbell',sup:'A1',suptype:'alternate',yt:'barbell bench press',note:'Serie alternate con rematore. Scapole addotte, percorso controllato.'},
-      {id:'rowdb',name:'Rematore manubrio',sets:4,lo:6,hi:8,rest:120,equip:'dumbbell',sup:'A1',suptype:'alternate',yt:'one arm dumbbell row',note:'Serie alternate con panca. Tira di gomito, gabbia aperta.'},
-      {id:'dip',name:'Dip zavorrati',sets:3,lo:7,hi:9,rest:120,equip:'bodyweight',yt:'weighted chest dip',note:'Petto/tricipiti. Busto leggermente avanti per il petto.'},
-      {id:'curlinc',name:'Curl inclinato manubri',sets:3,lo:8,hi:10,rest:90,equip:'dumbbell',yt:'incline dumbbell curl',note:'Panca a 45\u00b0, gomito dietro il busto = massimo allungamento del capo lungo.'},
+      {id:'bench',main:true,name:'Panca piana',sets:4,lo:4,hi:6,rest:120,equip:'barbell',load:'bar',sup:'A1',suptype:'alternate',yt:'barbell bench press',note:'Serie alternate con rematore. Scapole addotte, percorso controllato.'},
+      {id:'rowdb',name:'Rematore manubrio',sets:4,lo:6,hi:8,rest:120,equip:'dumbbell',sup:'A1',suptype:'alternate',yt:'one arm dumbbell row',note:'Serie alternate con panca. Tira di gomito, gabbia aperta. Peso = un solo manubrio.'},
+      {id:'dip',name:'Dip zavorrati',sets:3,lo:7,hi:9,rest:120,equip:'bodyweight',load:'one',yt:'weighted chest dip',note:'Petto/tricipiti. Busto leggermente avanti per il petto.'},
+      {id:'curlinc',name:'Curl inclinato manubri',sets:3,lo:8,hi:10,rest:90,equip:'dumbbell',yt:'incline dumbbell curl',note:'Panca a 45\u00b0, gomito dietro il busto = massimo allungamento del capo lungo. Peso = un solo manubrio.'},
       {id:'crunchcable',name:'Crunch ai cavi',sets:3,lo:10,hi:12,rest:60,equip:'machine',abs:true,yt:'cable crunch',note:'Addome: flessione caricabile. Arrotonda la colonna, espira in contrazione.'}
     ]},
   lowerB:{name:'Lower B',focus:'forza · hip-dominant',
     ex:b=>[
-      {id:'deadlift',main:true,name:'Stacco da terra',sets:4,lo:4,hi:6,rest:240,equip:'barbell',yt:'conventional deadlift',note:'Catena posteriore. Riscaldamento esteso, schiena neutra, spinta di gambe, bilanciere vicino al corpo.'},
-      {id:'bss',name:'Bulgarian split squat',sets:3,lo:6,hi:8,rest:120,equip:'dumbbell',yt:'bulgarian split squat',note:'Monolaterale. Piede posteriore su panchetta, busto leggermente avanti, ginocchio in traccia. Manubri ai lati. Una serie = entrambe le gambe; il recupero parte dopo aver completato i due lati.'},
+      {id:'deadlift',main:true,name:'Stacco da terra',sets:4,lo:4,hi:6,rest:240,equip:'barbell',load:'bar',yt:'conventional deadlift',note:'Catena posteriore. Riscaldamento esteso, schiena neutra, spinta di gambe, bilanciere vicino al corpo.'},
+      {id:'bss',name:'Bulgarian split squat',sets:3,lo:6,hi:8,rest:120,equip:'dumbbell',yt:'bulgarian split squat',note:'Monolaterale. Piede posteriore su panchetta, busto leggermente avanti, ginocchio in traccia. Manubri ai lati. Una serie = entrambe le gambe; il recupero parte dopo aver completato i due lati. Peso = un solo manubrio.'},
       {id:'legcurlpron',name:'Leg curl prono',sets:3,lo:8,hi:10,rest:90,equip:'machine',yt:'lying leg curl',note:'Femorali in flessione del ginocchio, variante prona.'},
-      {id:'calfseat',name:'Calf seduto (soleo)',sets:3,lo:10,hi:12,rest:60,equip:'machine',yt:'seated calf raise',note:'Ginocchio flesso = isola il soleo. ROM completo.'}
+      {id:'calfseat',name:'Calf seduto (soleo)',sets:3,lo:10,hi:12,rest:60,equip:'machine',load:'one',yt:'seated calf raise',note:'Ginocchio flesso = isola il soleo. ROM completo.'}
     ]},
   upperB:{name:'Upper B',focus:'forza · verticale (OHP)',
     ex:b=>[
-      {id:'ohp',main:true,name:'Military press',sets:4,lo:4,hi:6,rest:150,equip:'barbell',yt:'standing overhead press',note:'Spinta verticale in piedi, core stretto, glutei contratti.'},
-      {id:'pullup',name:'Trazioni zavorrate',sets:4,lo:6,hi:10,rest:150,equip:'bodyweight',yt:'weighted pull up',note:'Allungamento pieno in basso, mento sopra la sbarra.'},
-      {id:'inclinedb',name:'Inclinata 30\u00b0 manubri',sets:3,lo:8,hi:10,rest:120,equip:'dumbbell',yt:'incline dumbbell press',note:'Seconda esposizione petto, angolo alto.'},
-      {id:'rowcs',name:'Rematore petto appoggiato',sets:3,lo:8,hi:10,rest:90,equip:'dumbbell',yt:'chest supported dumbbell row',note:'Panca inclinata 30-45\u00b0, petto appoggiato, manubri pendenti. Tira di gomito verso i fianchi, scapole addotte in alto, busto fermo sulla panca. Stesso tipo di manubrio ogni volta.'},
-      {id:'lateral',name:'Alzate laterali',sets:3,lo:10,hi:12,rest:60,equip:'dumbbell',sup:'B1',suptype:'superset',yt:'lateral raise',note:'Superset con face pull. Salita controllata, niente slancio.'},
+      {id:'ohp',main:true,name:'Military press',sets:4,lo:4,hi:6,rest:150,equip:'barbell',load:'bar',yt:'standing overhead press',note:'Spinta verticale in piedi, core stretto, glutei contratti.'},
+      {id:'pullup',name:'Trazioni zavorrate',sets:4,lo:6,hi:10,rest:150,equip:'bodyweight',load:'one',yt:'weighted pull up',note:'Allungamento pieno in basso, mento sopra la sbarra.'},
+      {id:'inclinedb',name:'Inclinata 30\u00b0 manubri',sets:3,lo:8,hi:10,rest:120,equip:'dumbbell',yt:'incline dumbbell press',note:'Seconda esposizione petto, angolo alto. Peso = un solo manubrio.'},
+      {id:'rowcs',name:'Rematore petto appoggiato',sets:3,lo:8,hi:10,rest:90,equip:'dumbbell',yt:'chest supported dumbbell row',note:'Panca inclinata 30-45\u00b0, petto appoggiato, manubri pendenti. Tira di gomito verso i fianchi, scapole addotte in alto, busto fermo sulla panca. Stesso tipo di manubrio ogni volta. Peso = un solo manubrio.'},
+      {id:'lateral',name:'Alzate laterali',sets:3,lo:10,hi:12,rest:60,equip:'dumbbell',sup:'B1',suptype:'superset',yt:'lateral raise',note:'Superset con face pull. Salita controllata, niente slancio. Peso = un solo manubrio.'},
       {id:'facepull',name:'Face pull / rear delt',sets:3,lo:10,hi:12,rest:60,equip:'machine',sup:'B1',suptype:'superset',yt:'face pull',note:'Superset con alzate. Deltoide posteriore + salute della spalla.'},
       {id:'dragonflag',name:'Dragon flag / ab wheel',sets:3,lo:4,hi:8,rest:75,equip:'bodyweight',abs:true,yt:'dragon flag',note:'Addome: anti-estensione. Corpo rigido, controlla la discesa.'}
     ]}
@@ -499,8 +521,10 @@ function entries(id){const out=[];SESS().forEach(s=>(s.entries||[]).forEach(e=>{
 function lastOf(id){const a=entries(id);return a.length?a[a.length-1]:null;}
 function maxOf(id){let m=0,md=null;entries(id).forEach(e=>e.sets.forEach(s=>{if(s.w>m){m=s.w;md=e.date;}}));return m?{w:m,date:md}:null;}
 function topW(sets){return sets.reduce((m,s)=>Math.max(m,s.w||0),0);}
-function roundLoad(w,equip){const st=stepFor(w,equip);return Math.round(w/st)*st;}
+function roundLoad(w,equip,load){if(LOADS[load])return nearLoad(w,load,0);const st=stepFor(w,equip);return Math.round(w/st)*st;}
 function incFor(w,equip){const st=stepFor(w,equip);let inc=Math.round((w*0.025)/st)*st;if(inc<st)inc=st;return inc;}
+// Peso dopo un top chiuso: con i dischi, il componibile piu' vicino a w x 1.025 tra quelli superiori di almeno 1 kg.
+function nextLoad(w,equip,load){return LOADS[load]?nearLoad(w*1.025,load,w+1):r2(w+incFor(w,equip));}
 function targetFor(ex,info){
   const all=entries(ex.id);
   if(!all.length)return{w:null,reps:ex.lo,reason:'prima volta: scegli il carico'};
@@ -515,17 +539,17 @@ function targetFor(ex,info){
   let base=null;for(let i=hist.length-1;i>=0;i--){const h=hist[i];if(h.phase==='Deload')continue;if(!h.tech||!full||s1(h)>=s1(full)){base=h;break;}}
   if(!base)base=hist[hist.length-1];
   const bw=s1(base);
-  const pctW=p=>bw?roundLoad(bw*p,ex.equip):(ex.equip==='bodyweight'?0:null);
+  const pctW=p=>bw?(p===1&&ex.load?bw:roundLoad(bw*p,ex.equip,ex.load)):(ex.equip==='bodyweight'?0:null);
   if(ex.pct)return{w:pctW(ex.pct),reps:ex.lo,reason:(ex.lad===ex.pct?'scala ':(info.ret?retName(info.ret).toLowerCase()+' ':'scarico '))+pc(ex.pct)+' · '+ex.lo+' rip.'};
-  if(info.phase.deload){const dm=DELOAD[info.deloadMode||'A'];return{w:bw?roundLoad(bw*dm.pct,ex.equip):null,reps:ex.lo,reason:dm.label+(info.deloadMode==='B'?'':' · '+ex.lo+' rip.')};}
+  if(info.phase.deload){const dm=DELOAD[info.deloadMode||'A'];return{w:bw?roundLoad(bw*dm.pct,ex.equip,ex.load):null,reps:ex.lo,reason:dm.label+(info.deloadMode==='B'?'':' · '+ex.lo+' rip.')};}
   const after=all.slice(all.indexOf(base)+1).filter(h=>h.ret);
   if(after.length){
     const mr=Math.min.apply(null,after.map(h=>h.ret));
     return{w:pctW(mr*(ex.tech?0.9:1)),reps:ex.lo,reason:(after.some(h=>h.prot)?'dopo ripresa protetta, ':'ripresa dopo rientro, ')+pc(mr)+(ex.tech?' · tecnica −10%':'')};
   }
-  if(ex.tech)return{w:bw?roundLoad(bw*0.9,ex.equip):null,reps:ex.lo,reason:'tecnica −10% · '+ex.sets+' serie'};
+  if(ex.tech)return{w:bw?roundLoad(bw*0.9,ex.equip,ex.load):null,reps:ex.lo,reason:'tecnica −10% · '+ex.sets+' serie'};
   if(ex.main&&base.phase==='Intensificazione'&&info.phase.name==='Accumulo base'&&bw>0)
-    return{w:roundLoad(bw*0.93,ex.equip),reps:ex.lo,reason:'nuovo ciclo → −7%'};
+    return{w:roundLoad(bw*0.93,ex.equip,ex.load),reps:ex.lo,reason:'nuovo ciclo → −7%'};
   const bph=PHASES.find(p=>p.name===base.phase);
   const blo=(ex.main&&bph&&!bph.deload)?bph.main.lo:ex.lo;
   const bhi=(ex.main&&bph&&!bph.deload)?bph.main.hi:ex.hi;
@@ -534,19 +558,21 @@ function targetFor(ex,info){
   if(!hitTop&&ex.main&&base.phase&&base.phase!==info.phase.name&&bw>0)
     return{w:bw,reps:ex.lo,reason:'nuova fase: stesso peso, '+ex.lo+'–'+ex.hi};
   if(hitTop){
-    if(bw>0){const inc=incFor(bw,ex.equip);return{w:bw+inc,reps:ex.lo,reason:'serie 1 al top, resto in range → +'+inc+' kg'};}
+    if(bw>0){const w=nextLoad(bw,ex.equip,ex.load);return{w,reps:ex.lo,reason:'serie 1 al top, resto in range → +'+r2(w-bw)+' kg'};}
     return{w:0,reps:ex.lo,reason:'top chiuso → aggiungi zavorra o rep'};
   }
   return{w:bw||null,reps:ex.lo,reason:'punta a più ripetizioni'};
 }
 function warmupFor(w,equip){
   if(!w||w<30)return '';
-  const st=STEP[equip]||1;const r=x=>Math.max(20,Math.round(x/st)*st);
+  // Bilanciere: multipli di 5 kg, a parita' di distanza il piu' basso.
+  const st=equip==='barbell'?5:(STEP[equip]||1);
+  const r=x=>Math.max(20,equip==='barbell'?Math.ceil(x/st-0.5-EPS)*st:Math.round(x/st)*st);
   const p40=r(w*0.4),p60=r(w*0.6),p80=r(w*0.8);
   const steps=['bil.\u00d710'];
-  if(p40>20)steps.push(p40+'\u00d75');
-  if(p60>p40)steps.push(p60+'\u00d73');
-  if(p80>p60)steps.push(p80+'\u00d72');
+  if(p40>20&&p40<w)steps.push(p40+'\u00d75');
+  if(p60>p40&&p60<w)steps.push(p60+'\u00d73');
+  if(p80>p60&&p80<w)steps.push(p80+'\u00d72');
   return steps.join(' \u00b7 ');
 }
 function rng(e){return e.lo===e.hi?String(e.lo):e.lo+'\u2013'+e.hi;}
@@ -561,6 +587,10 @@ function resetDraft(){_activeRef={idx:draftKey(),data:{}};LS.s(KA,_activeRef);}
 function getActive(){
   let a=LS.g(KA,null);
   if(!a||a.idx!==draftKey()){a={idx:draftKey(),data:{}};LS.s(KA,a);}
+  // Bozze salvate da versioni precedenti: pesi scritti con la virgola.
+  let fix=false;
+  Object.values(a.data||{}).forEach(rows=>(rows||[]).forEach(r=>{if(typeof r.w==='string'&&r.w.includes(',')){r.w=numW(r.w);fix=true;}}));
+  if(fix)LS.s(KA,a);
   return a;
 }
 function getActiveRef(){if(!_activeRef||_activeRef.idx!==draftKey())_activeRef=getActive();return _activeRef;}
@@ -573,7 +603,7 @@ function rowsFor(ex){
   }
   return a.data[ex.id];
 }
-function updateSet(id,i,field,val){const a=getActiveRef();if(!a.data[id])return;a.data[id][i][field]=val;
+function updateSet(id,i,field,val){const a=getActiveRef();if(!a.data[id])return;if(field==='w')val=numW(val);a.data[id][i][field]=val;
   if(field==='w'&&i===0&&val!==''){for(let j=1;j<a.data[id].length;j++){if(!a.data[id][j].done){a.data[id][j].w=val;const inp=document.getElementById('w_'+id+'_'+j);if(inp)inp.value=val;}}}
   LS.s(KA,a);}
 function sessionDone(){
@@ -1027,7 +1057,7 @@ function renderEditSess(){
   }
   document.getElementById('es-body').innerHTML=html;
 }
-function updateEditSet(ei,si,f,v){if(!editCtx)return;editCtx.data[ei].sets[si][f]=(v===''?'':+v);}
+function updateEditSet(ei,si,f,v){if(!editCtx)return;editCtx.data[ei].sets[si][f]=(v===''?'':+(f==='w'?numW(v):v));}
 function addEditSet(ei){if(!editCtx)return;const ss=editCtx.data[ei].sets;ss.push({w:ss.length?ss[ss.length-1].w:'',r:''});renderEditSess();}
 function removeEditSet(ei,si){if(!editCtx)return;editCtx.data[ei].sets.splice(si,1);renderEditSess();}
 function addEditExercise(id){

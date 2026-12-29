@@ -639,7 +639,7 @@ test('rientro: ripresa senza -7%, nuova fase o incremento; tecnica e deload', ()
   assert.strictEqual(target(app(8, h('Accumulo base', 0.95)), 8, 'squat').w, 95, 'niente nuova fase');
   assert.strictEqual(target(app(8, h('Accumulo base', 0.85)), 8, 'squat').w, 85, 'ret piu\' basso');
   const t = target(app(4, h('Accumulo base', 0.9)), 4, 'squat');
-  assert.strictEqual(t.w, 81, 'tecnica -10%');
+  assert.strictEqual(t.w, 80, 'tecnica -10%');
   assert.ok(/^ripresa dopo rientro, 90%/.test(t.reason));
   assert.strictEqual(target(app(24, h('Intensificazione', 0.9)), 24, 'squat').w, 85, 'deload sul riferimento');
   assert.strictEqual(target(app(4, [S(0, 'lowerA', 'Accumulo base', [E('hack', [[60, 8], [60, 8], [60, 8]])]), S(0, 'lowerA', 'Rientro', [RE('hack', 54, 1)])]), 4, 'hack').w, 60, 'nessun incremento');
@@ -925,7 +925,7 @@ test('tecnica: RDL e split squat mai riferimento, poi progressione dalla seduta 
     const open = app(pd, [S(0, k, 'Accumulo base', [full3(id, 100, 6)]), tec]);
     assert.strictEqual(target(open, pd, id).w, 100, id + ' top aperto, tecnica a ' + w);
     const top = app(pd, [S(0, k, 'Accumulo base', [full3(id, 100, 10)]), tec]);
-    assert.strictEqual(target(top, pd, id).w, 100 + top.ev('incFor(100,"' + exOf(top, pd, id).equip + '")'), id + ' top chiuso');
+    assert.strictEqual(target(top, pd, id).w, { rdl: 102.5, bss: 103 }[id], id + ' top chiuso');
     assert.strictEqual(target(top, td, id).w, 90, id + ' nuova tecnica dal riferimento pieno');
   }));
 });
@@ -962,7 +962,7 @@ test('tecnica: primo peso dopo un rientro con ripresa e -10%, ripresa piena alla
   COMP.forEach(([id, td, pd, k]) => {
     const h = [S(0, k, 'Accumulo base', [full3(id, 100, 6)]), S(0, k, 'Rientro', [RE(id, 80, 0.9)])];
     const t = target(app(td, h), td, id);
-    assert.strictEqual(t.w, app(0).ev('roundLoad(81,ID2EQUIP["' + id + '"])'), id);
+    assert.strictEqual(t.w, { rdl: 80, bss: 81 }[id], id);
     assert.ok(/^ripresa dopo rientro, 90% · tecnica/.test(t.reason));
     h.push(S(0, k, 'Accumulo base', [E(id, [[81, 8], [81, 8]], true)]));
     assert.strictEqual(target(app(pd, h), pd, id).w, 90, id + ' spinta');
@@ -1073,6 +1073,157 @@ test('ripresa gia\' avviata con kind fastidio: prosegue invariata', () => {
   assert.deepStrictEqual([curT(a, 'squat').w, curE(a, 'squat').sets, curT(a, 'hack').w], [50, 2, 90]);
   const s = doSession(a);
   assert.deepStrictEqual([s.phase, s.prev.ret.kind, cfgOf(a).ret.kind, cfgOf(a).ret.n, cfgOf(a).done], ['Rientro', 'fastidio', 'fastidio', 2, 3]);
+});
+
+// ---- Pesi componibili con i dischi ----
+const LOAD = { squat: 'bar', deadlift: 'bar', rdl: 'bar', bench: 'bar', ohp: 'bar', hack: 'two', calfstand: 'two', dip: 'one', pullup: 'one', calfseat: 'one' };
+const EQ = { bar: 'barbell', two: 'machine', one: 'bodyweight' };
+
+test('dischi: tipo di carico di ogni esercizio e nota sui manubri', () => {
+  app(0).json('Object.values(TEMPLATES).flatMap(t=>t.ex())').forEach(e => {
+    assert.strictEqual(e.load, LOAD[e.id], e.id);
+    assert.strictEqual(e.note.endsWith(' Peso = un solo manubrio.'), e.equip === 'dumbbell', e.id + ' nota');
+  });
+});
+
+test('dischi: incrementi', () => {
+  const a = app(0);
+  const ex = {
+    bar: [[48, 49], [65, 66.5], [69, 70], [70, 72], [80, 82], [86, 87.5], [100, 102.5]],
+    two: [[39, 40], [60, 62], [100, 102.5]],
+    one: [[8, 9.5], [11, 12], [12, 13], [58, 59.5]]
+  };
+  Object.keys(ex).forEach(l => ex[l].forEach(([w, to]) => assert.strictEqual(a.ev('nextLoad(' + w + ',"' + EQ[l] + '","' + l + '")'), to, l + ' ' + w)));
+});
+
+test('dischi: arrotondamenti', () => {
+  const a = app(0);
+  const ex = {
+    bar: [[81, 80], [72, 72], [63, 62.5], [45, 45], [43, 42.5], [48, 47.5], [77.4, 77.5], [83.7, 84], [18, 20], ['100*0.9*0.9', 80]],
+    two: [[35.1, 35], [33.15, 32.5], [23.4, 24], [90, 90]],
+    one: [[10.8, 11], [52.2, 52.25], [0.9, 1]]
+  };
+  Object.keys(ex).forEach(l => ex[l].forEach(([w, to]) => assert.strictEqual(a.ev('roundLoad(' + w + ',"' + EQ[l] + '","' + l + '")'), to, l + ' ' + w)));
+});
+
+test('dischi: ogni peso proposto e\' componibile e il piu\' vicino', () => {
+  const a = app(0), side = [];
+  for (let k = 0; k <= 40; k++) [0, 1, 1.25, 2, 2.25, 2.5, 3, 3.25, 3.5, 3.75, 4.5].forEach(s => side.push(5 * k + s));
+  const all = { bar: side.map(x => 20 + 2 * x), two: side.map(x => 2 * x), one: side };
+  const best = (list, x) => list.reduce((m, w) => (Math.abs(w - x) < Math.abs(m - x) - 1e-6 ? w : m));
+  Object.keys(all).forEach(l => {
+    const got = a.json('(()=>{const o=[];for(let w=5;w<=180;w+=0.25)o.push([w,roundLoad(w*0.85,"machine","' + l + '"),nextLoad(w,"machine","' + l + '")]);return o;})()');
+    got.forEach(([w, r, n]) => {
+      assert.strictEqual(r, best(all[l], w * 0.85), l + ' arrotondamento ' + w);
+      assert.strictEqual(n, best(all[l].filter(x => x >= w + 1 - 1e-6), w * 1.025), l + ' incremento ' + w);
+    });
+  });
+});
+
+test('dischi: motivazione con aumento reale, peso uguale non componibile che resta', () => {
+  const hk = (w, r) => app(4, [S(0, 'lowerA', 'Accumulo base', [E('hack', [[w, r], [w, r], [w, r]])])]);
+  let t = target(hk(60, 8), 4, 'hack');
+  assert.deepStrictEqual([t.w, t.reason], [62, 'serie 1 al top, resto in range \u2192 +2 kg']);
+  t = target(app(1, [S(1, 'upperA', 'Accumulo base', [E('bench', [[65, 8], [65, 8], [65, 8], [65, 8]])])]), 1, 'bench');
+  assert.deepStrictEqual([t.w, t.reason], [66.5, 'serie 1 al top, resto in range \u2192 +1.5 kg']);
+  t = target(app(1, [S(1, 'upperA', 'Accumulo base', [E('bench', [[65.3, 8], [65.3, 8], [65.3, 8], [65.3, 8]])])]), 1, 'bench');
+  assert.deepStrictEqual([t.w, t.reason], [67, 'serie 1 al top, resto in range \u2192 +1.7 kg']);
+  assert.strictEqual(target(hk(61, 7), 4, 'hack').w, 61, 'stesso peso');
+  assert.strictEqual(target(app(16, [S(8, 'lowerA', 'Accumulo+', [E('squat', [[91, 6], [91, 6], [91, 6], [91, 5]])])]), 16, 'squat').w, 91, 'nuova fase');
+  const h = [S(0, 'lowerA', 'Accumulo base', [E('hack', [[61, 8], [61, 8], [61, 8]])]), S(0, 'lowerA', 'Rientro', [RE('hack', 55, 1)])];
+  assert.strictEqual(target(app(4, h), 4, 'hack').w, 61, 'ripresa al 100%');
+});
+
+test('dischi: tecnica, deload, nuovo ciclo, rientro e ripresa protetta', () => {
+  const sq = (ph, w) => [S(0, 'lowerA', ph, [E('squat', [[w, 5], [w, 5], [w, 5], [w, 5]])])];
+  assert.strictEqual(target(app(4, sq('Accumulo base', 90)), 4, 'squat').w, 80, 'tecnica');
+  assert.strictEqual(target(app(24, sq('Intensificazione', 91)), 24, 'squat').w, 77.5, 'deload');
+  assert.strictEqual(target(app(32, sq('Intensificazione', 90)), 32, 'squat').w, 84, 'nuovo ciclo');
+  const h = hist4();
+  h.forEach(s => s.entries.forEach(e => e.sets.forEach(x => { x.w = 39; })));
+  const a = app(4, h);
+  setDay(a, plus(D0, 7)); a.ev('renderToday()'); a.ev('acceptReturn()');
+  assert.deepStrictEqual([curT(a, 'squat').w, curT(a, 'hack').w], [35, 35]);
+  a.ev('cancelReturn()'); a.ev('startInjuryReturn()');
+  assert.deepStrictEqual([curT(a, 'squat').w, curT(a, 'hack').w], [20, 35], 'minimo la sbarra');
+});
+
+test('dischi: manubri, altre macchine e zavorra a zero invariati', () => {
+  const a = app(0), rl = (w, eq) => a.ev('[roundLoad(' + w + ',"' + eq + '"),nextLoad(' + w + ',"' + eq + '")].join()');
+  assert.deepStrictEqual([rl(12, 'dumbbell'), rl(24, 'dumbbell'), rl(40, 'dumbbell'), rl(50, 'machine'), rl(100, 'machine')], ['12,13', '24,26', '40,41', '50,51', '100,103']);
+  assert.strictEqual(rl(48.4, 'machine').split(',')[0], '48');
+  const full = (d, k, id, w, r) => target(app(d, [S(d, k, 'Accumulo base', [full3(id, w, r)])]), d, id);
+  assert.strictEqual(full(2, 'lowerB', 'legcurlpron', 40, 10).w, 41);
+  assert.strictEqual(full(1, 'upperA', 'crunchcable', 40, 12).w, 41);
+  assert.strictEqual(full(3, 'upperB', 'facepull', 20, 12).w, 21);
+  assert.strictEqual(full(3, 'upperB', 'lateral', 10, 12).w, 11);
+  assert.strictEqual(full(3, 'upperB', 'dragonflag', 5, 8).w, 6);
+  const z = full(1, 'upperA', 'dip', 0, 9);
+  assert.deepStrictEqual([z.w, z.reason], [0, 'top chiuso \u2192 aggiungi zavorra o rep']);
+  const b = app(24, [S(0, 'upperA', 'Intensificazione', [full3('dip', 0, 9)])]);
+  assert.strictEqual(target(b, 25, 'dip').w, null, 'deload a zavorra zero come prima');
+});
+
+test('riscaldamento: multipli di 5 kg, minimo 20, senza ripetizioni e sotto il peso di lavoro', () => {
+  const a = app(0), wu = w => a.ev('warmupFor(' + w + ',"barbell")');
+  assert.strictEqual(wu(82), 'bil.\u00d710 \u00b7 35\u00d75 \u00b7 50\u00d73 \u00b7 65\u00d72');
+  assert.strictEqual(wu(62.5), 'bil.\u00d710 \u00b7 25\u00d75 \u00b7 35\u00d73 \u00b7 50\u00d72');
+  assert.strictEqual(wu(30), 'bil.\u00d710 \u00b7 25\u00d72');
+  for (let w = 30; w <= 220; w += 0.5) {
+    const p = wu(w).split(' \u00b7 ').slice(1).map(x => parseFloat(x));
+    p.forEach((x, i) => assert.ok(x % 5 === 0 && x > (i ? p[i - 1] : 20) && x < w, w + ': ' + p));
+  }
+});
+
+// ---- Virgola decimale ----
+test('virgola: seduta singola e serie alternate, numero salvato alla chiusura', () => {
+  const a = app(1);
+  focusOn(a, 'dip');
+  a.ev('updateSet("dip",0,"w","7,25")');
+  assert.deepStrictEqual(a.json('getActiveRef().data.dip.map(r=>r.w)'), [7.25, 7.25, 7.25]);
+  assert.strictEqual(a.el('w_dip_1').value, 7.25);
+  focusOn(a, 'bench');
+  a.ev('updateSet("bench",0,"w"," 62,5 ")'); a.ev('updateSet("rowdb",0,"w","22.5")');
+  a.ev('["bench","rowdb","dip"].forEach(id=>{updateSet(id,0,"r","6");toggleDone(id,0,60);})');
+  a.ev('renderFocus()');
+  assert.ok(a.el('fc-body').innerHTML.includes('value="62.5"'));
+  a.ev('completeSession()');
+  const e = a.json('SESS()[0].entries');
+  assert.deepStrictEqual(e.map(x => [x.id, x.sets]), [['bench', [{ w: 62.5, r: 6 }]], ['rowdb', [{ w: 22.5, r: 6 }]], ['dip', [{ w: 7.25, r: 6 }]]]);
+});
+
+test('virgola: campo vuoto e testo non valido', () => {
+  const a = app(4, hackHist());
+  focusOn(a, 'hack');
+  a.ev('updateSet("hack",0,"w","")');
+  assert.deepStrictEqual(a.json('getActiveRef().data.hack.map(r=>r.w)'), ['', 62, 62]);
+  assert.deepStrictEqual(a.json('[numW("abc"),numW(null),numW("0"),numW(70)]'), ['abc', '', 0, 70]);
+});
+
+test('virgola: bozza gia\' salvata corretta alla lettura e chiusa senza perdere serie', () => {
+  const act = { idx: 4, data: { hack: [{ w: '62,5', r: '8', done: true }, { w: '62,5', r: '7', done: true }, { w: 60, r: '', done: false }] } };
+  const a = load(FILE, { storage: { tt_cfg: CFG(4), tt_sessions: hackHist(), tt_active: act } });
+  a.ev('renderToday()');
+  assert.deepStrictEqual(JSON.parse(a.storage.getItem('tt_active')).data.hack.map(r => r.w), [62.5, 62.5, 60]);
+  a.ev('completeSession()');
+  assert.deepStrictEqual(a.json('SESS()').pop().entries[0].sets, [{ w: 62.5, r: 8 }, { w: 62.5, r: 7 }]);
+});
+
+test('virgola: modifica dallo Storico', () => {
+  const a = app(4, hackHist());
+  a.ev('openEditSession(0)'); a.ev('updateEditSet(0,0,"w","62,5")'); a.ev('updateEditSet(0,1,"w","57.5")'); a.ev('saveEditSession()');
+  assert.deepStrictEqual(a.json('SESS()[0].entries[0].sets'), [{ w: 62.5, r: 8 }, { w: 57.5, r: 7 }, { w: 55, r: 6 }]);
+});
+
+test('virgola: la conferma per peso superiore usa il valore corretto', () => {
+  const a = app(4, hackHist()); // proposto 62
+  focusOn(a, 'hack');
+  a.ev('updateSet("hack",0,"w","62,5")'); a.ev('toggleDone("hack",0,120)');
+  assert.deepStrictEqual(a.calls.confirm, ['Hai inserito 62.5 kg, sopra i 62 proposti. Confermi?']);
+  a.ev('toggleDone("hack",1,120)');
+  assert.strictEqual(a.calls.confirm.length, 1, 'stesso peso');
+  a.ev('updateSet("hack",2,"w","61,5")'); a.ev('toggleDone("hack",2,120)');
+  assert.strictEqual(a.calls.confirm.length, 1, 'peso inferiore');
 });
 
 module.exports = T;
